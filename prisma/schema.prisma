@@ -1,0 +1,182 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  USER
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum TemplateStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ShardStatus {
+  ACTIVE
+  STANDBY
+  READ_ONLY
+  MAINTENANCE
+}
+
+model User {
+  id           String       @id @default(uuid())
+  email        String       @unique
+  passwordHash String
+  name         String
+  role         Role         @default(USER)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  tournaments  Tournament[]
+  templates    Template[]
+  auditLogs    AuditLog[]
+
+  @@index([email])
+}
+
+model Tournament {
+  id           String       @id @default(uuid())
+  userId       String
+  name         String
+  game         String       @default("BATTLEGROUNDS / FREE FIRE")
+  organizer    String       @default("Esports League")
+  logo         String?
+  teamCount    Int          @default(16)
+  matchCount   Int          @default(5)
+  tableTitle   String       @default("OVERALL LEADERBOARD STANDINGS")
+  eventDate    DateTime?
+  shardOrigin  String       @default("SHARD_PRIMARY")
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  teams        Team[]
+  matches      Match[]
+  scoringRule  ScoringRule?
+
+  @@index([userId])
+  @@index([name])
+}
+
+model Team {
+  id           String        @id @default(uuid())
+  tournamentId String
+  slot         Int
+  name         String
+  logo         String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  tournament   Tournament    @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  matchResults MatchResult[]
+
+  @@index([tournamentId])
+  @@index([name])
+}
+
+model Match {
+  id           String        @id @default(uuid())
+  tournamentId String
+  matchNumber  Int
+  map          String?       @default("Bermuda / Erangel")
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  tournament   Tournament    @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  results      MatchResult[]
+
+  @@index([tournamentId])
+  @@index([matchNumber])
+}
+
+model MatchResult {
+  id         String   @id @default(uuid())
+  matchId    String
+  teamId     String
+  placement  Int
+  kills      Int      @default(0)
+  bonus      Int      @default(0)
+  penalty    Int      @default(0)
+  uncertain  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  match      Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  team       Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([matchId])
+  @@index([teamId])
+}
+
+model ScoringRule {
+  id                   String     @id @default(uuid())
+  tournamentId         String     @unique
+  killPointMultiplier  Int        @default(1)
+  booyahBonus          Int        @default(0)
+  placementPointsJson  String     // JSON-serialized rank-to-points mapping: {"1":12,"2":9,...}
+  createdAt            DateTime   @default(now())
+  updatedAt            DateTime   @updatedAt
+
+  tournament           Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+}
+
+model Template {
+  id              String         @id @default(uuid())
+  createdById     String?
+  name            String
+  category        String         @default("Classic Esports")
+  headerBg        String
+  accentColor     String
+  textColor       String
+  rowBg           String
+  altRowBg        String
+  top3ColorsJson  String         // JSON-serialized colors array: ["#fbbf24","#94a3b8","#d97706"]
+  isOfficial      Boolean        @default(false)
+  status          TemplateStatus @default(PENDING)
+  rejectionReason String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  createdBy       User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([category])
+  @@index([status])
+}
+
+model DatabaseShard {
+  id                     String      @id @default(uuid())
+  shardKey               String      @unique // e.g. "SHARD_PRIMARY", "SHARD_02"
+  name                   String
+  connectionUrlEncrypted String
+  status                 ShardStatus @default(ACTIVE)
+  isCurrentWriteShard    Boolean     @default(false)
+  storageSizeBytes       BigInt      @default(0)
+  limitSizeBytes         BigInt      @default(536870912) // Default 512 MB for Neon free tier
+  createdAt              DateTime    @default(now())
+  updatedAt              DateTime    @updatedAt
+
+  @@index([shardKey])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  userId      String?
+  action      String
+  detailsJson String?
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+}
