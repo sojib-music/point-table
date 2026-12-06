@@ -1,0 +1,148 @@
+/* ==========================================================================
+   PROFESSIONAL ESPORTS POINTS TABLE MAKER - STYLES ENGINE
+   Dark Purple & Black Theme | Minimal Sleek Gradients | Android Touch First
+   ========================================================================== */
+
+/* Modern CSS Reset & Variable Tokens */
+:root {
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-heading: 'Orbitron', 'Rajdhani', sans-serif;
+  --font-mono: 'Rajdhani', monospace, Courier, monospace;
+
+  --color-bg-base: #07050e;
+  --color-bg-card: #100c22;
+  --color-bg-card-alt: #16102e;
+  --color-purple-glow: rgba(168, 85, 247, 0.15);
+  --color-purple-border: rgba(147, 51, 234, 0.3);
+  --color-purple-primary: #9333ea;
+  --color-purple-hover: #a855f7;
+  --color-accent-gold: #f59e0b;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  background-color: var(--color-bg-base);
+  color: #f1f5f9;
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Typography Classes */
+.font-heading {
+  font-family: var(--font-heading);
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+/* Sleek Dark Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #090714;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2e1a47;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #6b21a8;
+}
+
+/* Form & Input Reset with Touch Optimization */
+input, select, textarea, button {
+  font-family: inherit;
+  font-size: 100%;
+  line-height: 1.15;
+}
+
+input[type="text"],
+input[type="number"],
+input[type="date"],
+select {
+  touch-action: manipulation;
+  color-scheme: dark;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+input[type="text"]:focus,
+input[type="number"]:focus,
+input[type="date"]:focus,
+select:focus {
+  border-color: #a855f7 !important;
+  box-shadow: 0 0 0 1px #a855f7;
+}
+
+/* Custom Range Input */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  background: #2e1065;
+  border-radius: 4px;
+  outline: none;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #c084fc;
+  cursor: pointer;
+  box-shadow: 0 0 8px rgba(192, 132, 252, 0.6);
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #c084fc;
+  cursor: pointer;
+  border: none;
+}
+
+/* Standings Table Export Protection */
+#canvas-viewport,
+.exportable-container {
+  user-select: none;
+  -webkit-user-select: none;
+  transform-origin: top left;
+}
+
+/* Smooth Touch Hit Targets for Mobile/Android */
+@media (max-width: 768px) {
+  button, a {
+    min-height: 38px;
+    min-width: 38px;
+  }
+}
+
+/* Utility Animations */
+@keyframes subtlePulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.animate-pulse {
+  animation: subtlePulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
