@@ -1,0 +1,57 @@
+services:
+  - type: web
+    name: esports-points-table-maker
+    runtime: node
+    plan: starter
+    region: oregon
+    branch: main
+    autoDeploy: true
+
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+
+    healthCheckPath: /health
+
+    envVars:
+      - key: NODE_ENV
+        value: production
+
+      - key: PORT
+        value: 10000
+
+      - key: JWT_SECRET
+        generateValue: true
+
+      - key: ENCRYPTION_KEY
+        generateValue: true
+
+      # Primary Neon PostgreSQL Connection String
+      - key: DATABASE_URL
+        sync: false
+
+      # Optional Secondary Neon Shard for Multi-DB Zero-Downtime Rotation
+      - key: DATABASE_URL_SECONDARY
+        sync: false
+
+      # Multi-AI Vision Engine API Keys (Configurable via Render Dashboard)
+      - key: PRIMARY_AI_PROVIDER
+        value: GEMINI
+
+      - key: SECONDARY_AI_PROVIDER
+        value: GROQ
+
+      - key: GEMINI_API_KEY
+        sync: false
+
+      - key: GROQ_API_KEY
+        sync: false
+
+      - key: OPENROUTER_API_KEY
+        sync: false
+
+      # Optional Paid AI Providers (Kept disabled by default)
+      - key: OPENAI_API_KEY
+        sync: false
+
+      - key: ANTHROPIC_API_KEY
+        sync: false
