@@ -1,222 +1,178 @@
-# Master Development Prompt: TechXZone
+import express, { Request, Response } from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import { PrismaClient } from '@prisma/client';
+import { GoogleGenAI } from '@google/genai';
+import { chromium, Browser, Page } from 'playwright';
 
-> **Project Title:** TechXZone — Premium E-Commerce & AI Gadget Store  
-> **Target URL:** `https://www.techxzone.shop/`  
-> **Detected System Requirements:** Forms (`true`), Authentication (`true`), Search (`false` - *Will implement advanced semantic filtering instead*), File Uploads (`true`)
+dotenv.config();
 
----
+const app = express();
+const prisma = new PrismaClient();
+const PORT = process.env.PORT || 5000;
 
-## 1. Project Overview & Objective
+app.use(cors());
+app.use(express.json());
 
-**TechXZone** is a cutting-edge, high-conversion e-commerce platform specializing in next-generation consumer electronics, smart home automation devices, and AI-powered hardware. The platform must deliver an immersive, futuristic UI/UX with lightning-fast load times, secure checkout workflows, role-based access control (RBAC), and multi-vendor/product-management capabilities via file uploads.
+// Auto Failover Hierarchy
+const MODELS = [
+  'gemini-4-hydrogen',
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
+  'gemini-4-carbon'
+];
 
----
+async function runGeminiWithFallback(apiKey: string, prompt: string) {
+  const ai = new GoogleGenAI({ apiKey });
+  let lastError: any = null;
 
-## 2. Technology Stack
-
-### Frontend
-* **Framework:** Next.js 14+ (App Router for optimal SEO and server-side rendering)
-* **Styling:** Tailwind CSS + Framer Motion (for futuristic micro-interactions and animations)
-* **State Management:** Zustand (cart, user session, UI states)
-* **Forms & Validation:** React Hook Form + Zod
-* **Icons:** Lucide React / Tabler Icons
-
-### Backend & API
-* **Runtime:** Node.js with Next.js Server Actions / API Routes
-* **Authentication:** NextAuth.js v5 (Auth.js) supporting Credentials, Google, and GitHub OAuth
-* **Payment Gateway:** Stripe API (Subscriptions, One-time payments, Webhooks)
-
-### Database & Storage
-* **Database:** PostgreSQL (Hosted on Neon or Supabase)
-* **ORM:** Prisma ORM
-* **File Storage:** AWS S3 or Cloudinary (for product images, user avatars, and downloadable software/manuals)
-
-### DevOps & Deployment
-* **Hosting:** Vercel (Frontend & Serverless Functions)
-* **CI/CD:** GitHub Actions (Automated linting, testing, and deployment)
-* **Monitoring:** Sentry (Error tracking) + Vercel Analytics
-
----
-
-## 3. Database Schema (Prisma Schema Specification)
-
-```prisma
-datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  for (const model of MODELS) {
+    try {
+      const res = await ai.models.generateContent({ model, contents: prompt });
+      if (res && res.text) return { text: res.text, modelUsed: model };
+    } catch (err: any) {
+      lastError = err;
+    }
+  }
+  throw lastError || new Error('All failover models busy.');
 }
 
-generator client {
-  provider = "prisma-client-js"
-}
+// 1. Health Check
+app.get('/api/health', async (req: Request, res: Response) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.status(200).json({ status: 'ok', database: 'connected' });
+  } catch (error: any) {
+    res.status(500).json({ status: 'error', database: 'disconnected' });
+  }
+});
 
-enum Role {
-  CUSTOMER
-  ADMIN
-  VENDOR
-}
+// 2. REAL AI CHAT
+app.post('/api/ai/chat', async (req: Request, res: Response) => {
+  try {
+    const { message, apiKey } = req.body;
+    const keyToUse = apiKey || process.env.GEMINI_API_KEY;
+    if (!keyToUse) return res.status(400).json({ reply: 'API Key missing' });
 
-enum OrderStatus {
-  PENDING
-  PAID
-  PROCESSING
-  SHIPPED
-  DELIVERED
-  CANCELLED
-}
+    const result = await runGeminiWithFallback(keyToUse, message);
+    res.json({ reply: result.text, engine: result.modelUsed });
+  } catch (err: any) {
+    res.status(500).json({ reply: `⚠️ Error: ${err.message}` });
+  }
+});
 
-model User {
-  id            String    @id @default(cuid())
-  name          String?
-  email         String    @unique
-  emailVerified DateTime?
-  image         String?
-  password      String?
-  role          Role      @default(CUSTOMER)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+// 3. AUTONOMOUS 1-BY-1 BUTTON CLICK & DEEP INSPECTOR VIA BROWSERLESS
+app.post('/api/research', async (req: Request, res: Response) => {
+  const { url, apiKey } = req.body;
+  if (!url) return res.status(400).json({ error: 'URL required' });
 
-  accounts      Account[]
-  sessions      Session[]
-  orders        Order[]
-  reviews       Review[]
-  cart          Cart?
-}
+  let browser: Browser | null = null;
+  const inspectedActions: Array<{ buttonText: string; observedAction: string }> = [];
 
-model Account {
-  id                String  @id @default(cuid())
-  userId            String
-  type              String
-  provider          String
-  providerAccountId String
-  refresh_token     String? @db.Text
-  access_token      String? @db.Text
-  expires_at        Int?
-  token_type        String?
-  scope             String?
-  id_token          String? @db.Text
-  session_state     String?
+  try {
+    const workerUrl = process.env.BROWSER_WORKER_URL || 'wss://production-sfo.browserless.io/chromium/playwright';
+    const workerToken = process.env.BROWSER_WORKER_TOKEN;
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+    // Connect to Browserless Remote Chromium
+    const endpoint = workerToken ? `${workerUrl}?token=${workerToken}` : workerUrl;
+    browser = await chromium.connect(endpoint, { timeout: 30000 });
 
-  @@unique([provider, providerAccountId])
-}
+    const context = await browser.newContext({
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      viewport: { width: 1280, height: 800 }
+    });
 
-model Session {
-   id           String   @id @default(cuid())
-   sessionToken String   @unique
-   userId       String
-   expires      DateTime
-   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-}
+    const page: Page = await context.newPage();
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    const pageTitle = await page.title();
 
-model Product {
-  id          String      @id @default(cuid())
-  name        String
-  slug        String      @unique
-  description String      @db.Text
-  price       Decimal     @db.Decimal(10, 2)
-  stock       Int         @default(0)
-  images      String[]    // Cloudinary/S3 URLs via upload feature
-  category    String
-  aiFeatures  String[]    // Highlights AI capabilities of the gadget
-  isFeatured  Boolean     @default(false)
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+    // 1. Find all clickable buttons and navigation anchors
+    const buttonElements = await page.$$('button, a[role="button"], nav a');
+    const seenTexts = new Set<string>();
 
-  orderItems  OrderItem[]
-  reviews     Review[]
-  cartItems   CartItem[]
-}
+    // 2. Click buttons 1 by 1 and observe actions
+    for (const btn of buttonElements.slice(0, 15)) {
+      try {
+        const text = (await btn.innerText()).trim();
+        if (!text || seenTexts.has(text) || text.length > 30) continue;
+        seenTexts.add(text);
 
-model Cart {
-  id        String     @id @default(cuid())
-  userId    String     @unique
-  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  items     CartItem[]
-  createdAt DateTime   @default(now())
-  updatedAt DateTime   @updatedAt
-}
+        const currentUrlBefore = page.url();
 
-model CartItem {
-  id        String   @id @default(cuid())
-  cartId    String
-  cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
-  productId String
-  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
-  quantity  Int      @default(1)
-}
+        // Perform Real Click
+        await btn.click({ timeout: 2000 }).catch(() => {});
+        await page.waitForTimeout(600); // Wait for modal or transition
 
-model Order {
-  id            String      @id @default(cuid())
-  userId        String
-  user          User        @relation(fields: [userId], references: [id])
-  status        OrderStatus @default(PENDING)
-  totalAmount   Decimal     @db.Decimal(10, 2)
-  stripeSession String?     @unique
-  shippingAddr  Json
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
+        const currentUrlAfter = page.url();
 
-  items         OrderItem[]
-}
+        // Check if modal or dialog popped up
+        const hasDialog = await page.$('div[role="dialog"], .modal, .popup, [aria-modal="true"]');
+        let actionDesc = 'Hover/Standard Component';
 
-model OrderItem {
-  id        String  @id @default(cuid())
-  orderId   String
-  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productId String
-  product   Product @relation(fields: [productId], references: [id])
-  quantity  Int
-  price     Decimal @db.Decimal(10, 2)
-}
+        if (hasDialog) {
+          actionDesc = 'Opened interactive modal / overlay popup';
+          // Close modal with Escape key
+          await page.keyboard.press('Escape').catch(() => {});
+        } else if (currentUrlAfter !== currentUrlBefore) {
+          actionDesc = `Navigated internally to ${currentUrlAfter}`;
+          await page.goBack().catch(() => {});
+        }
 
-model Review {
-  id        String   @id @default(cuid())
-  rating    Int      // 1 to 5
-  comment   String   @db.Text
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  productId String
-  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
-  createdAt DateTime @default(now())
-}
-```
+        inspectedActions.push({
+          buttonText: text,
+          observedAction: actionDesc
+        });
+      } catch {
+        // Continue to next button safely
+      }
+    }
 
----
+    await context.close();
+    await browser.close();
 
-## 4. Core Features & Functional Requirements
+    // 3. Feed the REAL clicked observations into Gemini
+    const keyToUse = apiKey || process.env.GEMINI_API_KEY;
+    let masterPrompt = '';
+    let engineUsed = 'Browserless Autonomous Bot';
 
-### 1. Authentication System (`Auth=true`)
-* Secure credential sign-up and login with hashed passwords (`bcryptjs`).
-* Social login integration (Google, GitHub) via NextAuth.
-* Protected routes utilizing middleware for `/admin`, `/dashboard`, and `/checkout`.
-* Password reset flow via secure email tokens.
+    if (keyToUse) {
+      const analysisPrompt = `You are a Principal Software Architect. An autonomous browser robot has just physically interacted with ${url} ("${pageTitle}") by clicking on its buttons one-by-one.
 
-### 2. File Upload Infrastructure (`Uploads=true`)
-* **Admin/Vendor Portal:** Multi-image drag-and-drop uploader for adding and updating product galleries.
-* **User Profile:** Avatar upload functionality.
-* **Validation:** Strict client-side and server-side file type restrictions (JPEG, PNG, WebP) and size limits (max 5MB) processed through Cloudinary/S3 SDKs.
+ACTUAL VERIFIED BUTTON CLICKS & OBSERVED BEHAVIOR:
+${inspectedActions.map((a, i) => `${i + 1}. Button: "${a.buttonText}" -> Observed Action: ${a.observedAction}`).join('\n')}
 
-### 3. Dynamic Forms & Validations (`Forms=true`)
-* **Checkout Form:** Multi-step form capturing shipping, billing, and payment details with real-time Zod validation.
-* **Product Management Form:** Dynamic form for adding AI gadget specs, categories, pricing, inventory stock, and image arrays.
-* **Customer Support / Contact Form:** Form with spam protection (Turnstile/reCAPTCHA) and automated confirmation emails.
-* **Product Review Form:** Interactive star-rating submission form.
+TASK:
+Write an exhaustive, enterprise-grade MASTER DEVELOPMENT PROMPT.
+Since each button above was physically tested and verified:
+1. Specify every discovered feature in detail (e.g. Lucky Spin, Tracking, Checkout, Warranty, etc.).
+2. Write full Prisma DB models reflecting all tested features.
+3. Define API endpoints for all verified actions.
+4. Provide technical architecture and step-by-step implementation guide.`;
 
-### 4. E-Commerce Core & Checkout
-* Real-time shopping cart management synchronized with Zustand and Prisma backend.
-* Stripe Webhook integration to update `Order` status asynchronously upon successful payment.
-* User Order History dashboard showing tracking info and digital invoices.
+      const aiRes = await runGeminiWithFallback(keyToUse, analysisPrompt);
+      masterPrompt = aiRes.text;
+      engineUsed = aiRes.modelUsed;
+    } else {
+      masterPrompt = `# BROWSERLESS REAL-CLICK REPORT FOR ${url}\nTitle: ${pageTitle}\n\nInteracted Buttons:\n${inspectedActions.map(a => `- ${a.buttonText}: ${a.observedAction}`).join('\n')}`;
+    }
 
----
+    res.json({
+      title: pageTitle,
+      url,
+      testedActions: inspectedActions,
+      masterPrompt,
+      engineUsed
+    });
+  } catch (err: any) {
+    if (browser) await browser.close().catch(() => {});
+    res.status(500).json({ error: `Browserless Robot Error: ${err.message}` });
+  }
+});
 
-## 5. Execution Roadmap for AI Code Generation
+app.get('/', (req: Request, res: Response) => {
+  res.send('Autonomous Browserless Intelligence Engine is Live');
+});
 
-When executing code generation based on this prompt, follow this modular sequence:
-1. **Phase 1:** Initialize Next.js project structure, install dependencies, configure Tailwind, and set up Prisma DB connection.
-2. **Phase 2:** Implement NextAuth setup and Prisma user/session models.
-3. **Phase 3:** Build reusable UI components (Buttons, Modals, Inputs, File Uploader).
-4. **Phase 4:** Develop Product Catalog, Cart system, and Stripe Checkout API routes.
-5. **Phase 5:** Build Admin Dashboard for product creation, file uploads, and order fulfillment.
-6. **Phase 6:** Polish UI/UX with Framer Motion transitions, dark/neon theme optimization, and responsive design checks.
+app.listen(PORT, () => {
+  console.log(`Server actively running on port ${PORT}`);
+});
