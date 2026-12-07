@@ -86,18 +86,55 @@ app.post('/api/agent/start', async (req: Request, res: Response) => {
     }
 
     // Exhaustive 1-by-1 Feature Audit Query
-    const cloneAuditTask = `You are an Expert Full-Stack Reverse Engineer. Explore ${startUrl} completely so we can build an EXACT IDENTICAL copy of this platform.
+    
+const cloneAuditTask = `You are an Expert Full-Stack Website Research Engineer.
+
+Explore ${startUrl} completely and prepare a comprehensive technical research report for developing a new website with comparable functionality and user experience.
+
 ${authInstructions}
 
 SYSTEMATIC 1-BY-1 EXPLORATION STEPS:
-1. UI/UX AUDIT: Record the exact visual style (dark/light mode, primary accent colors, background colors, typography, card styles, navbar/sidebar structure).
-2. PAGE-BY-PAGE NAVIGATION: Discover ALL pages, routes, tabs, and sidebar links. Visit each accessible page one by one.
-3. BUTTON-BY-BUTTON INTERACTION: On every page, inspect EVERY interactive button, dropdown, filter, modal trigger, and form. Click safe buttons one by one and record:
-   - Button name/label
-   - Exact input fields required (if form/modal opens)
-   - Exact behavior/output when triggered
-4. COMPLETE FEATURE INVENTORY: Document every single tool, calculator, table, user setting, upload/download flow, notification, and core mechanism present on the site.
-Return a deeply detailed, structured breakdown of every page, every button, and every feature.`;
+
+1. UI/UX AUDIT:
+Analyze the website's general visual structure, dark/light theme, navigation, layout, typography, card patterns, header, sidebar, and mobile responsiveness.
+
+The new implementation must use original branding, different colors, original styling, and independently designed UI components.
+
+2. PAGE-BY-PAGE NAVIGATION:
+Discover all accessible pages, routes, tabs, menus, and navigation links within the authorized website.
+
+3. BUTTON-BY-BUTTON INTERACTION:
+Inspect every safely accessible interactive button, dropdown, filter, modal trigger, and form.
+
+Record:
+- Feature name
+- Button name/label
+- Required input fields
+- Validation rules
+- Expected behavior
+- Expected output
+- Backend requirements
+
+4. COMPLETE FEATURE INVENTORY:
+Document every observable tool, calculator, table, user setting, upload/download flow, notification, dashboard component, and core functionality.
+
+5. USER FLOW:
+Document registration, login, navigation, dashboard usage, feature interactions, and other observable user journeys.
+
+6. TECHNICAL REQUIREMENTS:
+Identify observable architecture patterns, authentication behavior, API requirements, data relationships, and backend functionality.
+
+7. ORIGINAL IMPLEMENTATION:
+Preserve the researched general functionality and user workflows while independently implementing the website with original branding, colors, typography, layouts, and components.
+
+Do not reproduce copyrighted text, images, logos, proprietary assets, or source code.
+
+Do not claim inaccessible or unverified features as confirmed.
+
+Return a deeply detailed, structured breakdown of every discovered page, button, workflow, and feature.
+
+The goal is comprehensive functional research and an independently designed implementation.`;
+
 
     const response = await fetch(`${BROWSERLESS_HOST}/agent/run?token=${BROWSERLESS_TOKEN}`, {
       method: 'POST',
@@ -142,9 +179,15 @@ app.post('/api/agent/synthesize', async (req: Request, res: Response) => {
     const { url, actions, data, apiKey } = req.body;
     const keyToUse = apiKey || process.env.GEMINI_API_KEY;
 
-    const rebuildPrompt = `You are a Principal AI Software Architect. A user wants to BUILD AN EXACT SAME WEBSITE (100% feature parity) to: ${url}
+    
+const rebuildPrompt = `You are a Principal AI Software Architect.
 
-Here is the real-world telemetry captured by our cloud browser robot while clicking through pages and buttons 1-by-1:
+A user wants to build a completely original website based on the research of this reference platform:
+
+REFERENCE WEBSITE:
+${url}
+
+Here is the real-world telemetry captured by our cloud browser research agent.
 
 AGENT ACTIONS EXECUTED:
 ${JSON.stringify(actions, null, 2)}
@@ -153,18 +196,76 @@ DISCOVERED PAGES, UI/UX, BUTTONS & DATA:
 ${JSON.stringify(data, null, 2)}
 
 YOUR MISSION:
-Write an ultra-comprehensive, zero-ambiguity **MASTER REBUILD PROMPT** so that if a developer gives this prompt to an AI coding tool, it will build an EXACT CLONE of this website's functionality, flow, and UI/UX.
 
-Structure the Master Prompt into these mandatory sections:
-1. **Project Identity & Core Purpose**: Exact goal, target audience, and complete user journey.
-2. **UI/UX Design System**: Color palette (exact observed theme), layout structure (header/sidebar/mobile nav), card components, modal behavior, and typography.
-3. **Complete Page-by-Page Architecture**: Every single page/tab discovered, its URL route, and every UI component rendered on that page.
-4. **1-by-1 Feature & Button Specification**: List EVERY SINGLE button, form, and interactive tool discovered. For each one specify: [Feature Name] -> [Trigger/Button] -> [Input Fields & Validation] -> [Expected Backend Action & Output].
-5. **Exact Database Schema (Prisma / PostgreSQL)**: Every model, column, relation, and enum needed to store and serve all discovered features.
-6. **Backend REST API Specification**: Every endpoint, HTTP method, request payload, and response structure.
-7. **Step-by-Step Build Instructions**: Exact development sequence to recreate the entire site cleanly.
+Write an ultra-comprehensive, zero-ambiguity MASTER DEVELOPMENT PROMPT.
 
-CRITICAL: Do NOT leave anything out or generalize. Cover every observed feature 1 by 1.`;
+The new website must preserve all verified general features, functionality, workflows, and user requirements while using a completely original visual identity.
+
+IMPORTANT DESIGN REQUIREMENTS:
+
+- Use a different color palette.
+- Create original branding.
+- Use independently designed UI components.
+- Use original typography and visual styling.
+- Create a distinct layout and visual presentation.
+- Preserve the researched general functionality.
+- Do not reproduce copyrighted text, images, logos, or proprietary assets.
+
+MANDATORY MASTER PROMPT SECTIONS:
+
+1. PROJECT IDENTITY & CORE PURPOSE:
+Define the project goal, target audience, features, and complete user journey.
+
+2. UI/UX DESIGN SYSTEM:
+Specify original color palette, typography, layout, header, sidebar, mobile navigation, cards, buttons, forms, and modal behavior.
+
+3. COMPLETE PAGE-BY-PAGE ARCHITECTURE:
+Document every discovered page, tab, route, and UI component.
+
+4. FEATURE-BY-FEATURE SPECIFICATION:
+List every verified button, form, tool, and interactive feature.
+
+For each feature specify:
+- Feature name
+- Trigger/button
+- Required input fields
+- Validation
+- Frontend behavior
+- Backend action
+- Expected output
+
+5. DATABASE SCHEMA:
+Design the required Prisma and PostgreSQL models, columns, relations, indexes, and enums.
+
+6. BACKEND REST API:
+Specify every required endpoint, HTTP method, request payload, authentication, and response structure.
+
+7. AUTHENTICATION:
+Define registration, login, password recovery, sessions, and role permissions where applicable.
+
+8. RESPONSIVE FRONTEND:
+Define desktop, tablet, and Android mobile layouts.
+
+9. SECURITY:
+Specify input validation, authorization, rate limiting, secure file handling, and API protection.
+
+10. STEP-BY-STEP BUILD INSTRUCTIONS:
+Provide a complete development sequence with frontend, backend, database, testing, and deployment.
+
+CRITICAL REQUIREMENTS:
+
+- Do not omit any verified feature.
+- Do not replace detailed features with generic descriptions.
+- Preserve comparable functionality and user workflows.
+- Use a different original visual design.
+- Do not invent unobserved features.
+- Clearly label assumptions and recommendations.
+- Every button must have a defined functional purpose.
+- Every form must have validation.
+- Every feature must have its required backend integration.
+
+Generate a deeply detailed, professional MASTER DEVELOPMENT PROMPT that an AI coding tool can use to build the complete original website.`;
+
 
     let masterPrompt = '';
     if (keyToUse) {
