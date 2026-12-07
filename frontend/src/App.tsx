@@ -1,26 +1,28 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   Globe, Database, Key, Terminal, MessageSquare, 
-  Sparkles, Send, Zap, MousePointerClick, CheckCircle
+  Sparkles, Send, Zap, Bot, Play, CheckCircle2, AlertTriangle, Loader2
 } from 'lucide-react';
 
 const BACKEND_URL = 'https://ai-recher.onrender.com';
 
-type ActiveTab = 'browser' | 'master_prompt' | 'console' | 'ai_chat' | 'api_slots';
+type ActiveTab = 'agent' | 'master_prompt' | 'console' | 'ai_chat' | 'api_slots';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('browser');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('agent');
   const [backendStatus, setBackendStatus] = useState<'checking' | 'connected' | 'error'>('checking');
 
-  // Autonomous Robot State
-  const [targetUrl, setTargetUrl] = useState('https://www.techxzone.shop/');
-  const [isRobotRunning, setIsRobotRunning] = useState(false);
-  const [currentActionLog, setCurrentActionLog] = useState('');
-  const [testedButtons, setTestedButtons] = useState<Array<{ buttonText: string; observedAction: string }>>([]);
+  // Universal URL Input (Type ANY website in the world)
+  const [targetUrl, setTargetUrl] = useState('');
+  const [isAgentRunning, setIsAgentRunning] = useState(false);
+  const [agentStatus, setAgentStatus] = useState<string>('IDLE');
+  const [runId, setRunId] = useState<string>('');
+  const [agentActions, setAgentActions] = useState<Array<any>>([]);
+  const [needsHumanAlert, setNeedsHumanAlert] = useState(false);
 
   // Live Console Logs
   const [logs, setLogs] = useState<Array<{ id: string; time: string; stage: string; message: string; type: string }>>([
-    { id: '1', time: new Date().toLocaleTimeString(), stage: 'SYSTEM', message: 'Browserless Cloud Worker Ready.', type: 'success' }
+    { id: '1', time: new Date().toLocaleTimeString(), stage: 'SYSTEM', message: 'Universal Autonomous Agent Ready.', type: 'success' }
   ]);
   const consoleBottomRef = useRef<HTMLDivElement>(null);
 
@@ -35,13 +37,13 @@ export default function App() {
   // AI Chat Messages
   const [chatInput, setChatInput] = useState('');
   const [chatMessages, setChatMessages] = useState<Array<{ sender: 'user' | 'ai'; text: string; engine?: string }>>([
-    { sender: 'ai', text: 'হ্যালো! ব্রাউজারলেস রোবট ও অটো-ফেইলওভার ইঞ্জিন প্রস্তুত।' }
+    { sender: 'ai', text: 'হ্যালো! যেকোনো ওয়েবসাইটের লিংক দিন—রোবট একা একাই সব বাটন ক্লিক করে প্রতিটি ফিচার বিশ্লেষণ করবে।' }
   ]);
   const [isAiReplying, setIsAiReplying] = useState(false);
 
   // Master Prompt State
   const [copied, setCopied] = useState(false);
-  const [promptText, setPromptText] = useState('# MASTER PROMPT STUDIO\n\nClick "Start Autonomous Button-by-Button Explorer" to physically test website buttons.');
+  const [promptText, setPromptText] = useState('# MASTER PROMPT STUDIO\n\nEnter any website URL and launch the agent to generate full code specifications.');
 
   useEffect(() => {
     fetch(`${BACKEND_URL}/api/health`)
@@ -58,38 +60,87 @@ export default function App() {
     setTimeout(() => consoleBottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
   };
 
-  // TRIGGER 1-BY-1 REAL BUTTON CLICKS ON BROWSERLESS
-  const handleStartRobot = async (e: React.FormEvent) => {
+  // LAUNCH UNIVERSAL AGENT
+  const handleLaunchAgent = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!targetUrl) return;
+    if (!targetUrl.trim()) return alert('অনুগ্রহ করে একটি ওয়েবসাইটের লিংক দিন!');
 
-    setIsRobotRunning(true);
-    setTestedButtons([]);
-    addLog('ROBOT_START', `Connecting to Browserless Cloud Chromium for: ${targetUrl}`, 'info');
-    setCurrentActionLog('🤖 রোবট ব্রাউজারলেস ক্লাউডে ক্রোমিয়াম চালু করছে...');
+    setIsAgentRunning(true);
+    setAgentStatus('STARTING');
+    setAgentActions([]);
+    setNeedsHumanAlert(false);
+    addLog('AGENT_START', `Connecting cloud browser robot to: ${targetUrl}`, 'info');
 
     try {
-      const activeKey = apiSlots[1]?.key || '';
-      const res = await fetch(`${BACKEND_URL}/api/research`, {
+      const startRes = await fetch(`${BACKEND_URL}/api/agent/start`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: targetUrl, apiKey: activeKey })
+        body: JSON.stringify({ startUrl: targetUrl.trim() })
       });
-      const data = await res.json();
+      const startData = await startRes.json();
 
-      if (data.error) throw new Error(data.error);
+      if (startData.error) throw new Error(startData.error);
 
-      setTestedButtons(data.testedActions || []);
-      setPromptText(data.masterPrompt);
-      addLog('ROBOT_COMPLETE', `Successfully tested ${data.testedActions?.length || 0} buttons physically.`, 'success');
-      setCurrentActionLog(`✅ সম্পন্ন! রোবট ${data.testedActions?.length || 0}টি বাটনে নিজে নিজে ক্লিক করে সব কাজ যাচাই করেছে।`);
-      alert('রোবট সব বাটনে নিজে ক্লিক করে ফিচার যাচাই করেছে! Master Prompt ট্যাবে গিয়ে আসল রেজাল্ট দেখুন।');
+      const currentRunId = startData.id;
+      setRunId(currentRunId);
+      setAgentStatus('RUNNING');
+      addLog('AGENT_RUNNING', `Agent Run ID: ${currentRunId} initialized. Robot is now exploring...`, 'info');
+
+      // Auto-Polling Loop
+      const pollInterval = setInterval(async () => {
+        try {
+          const statusRes = await fetch(`${BACKEND_URL}/api/agent/status/${currentRunId}`);
+          const statusData = await statusRes.json();
+
+          setAgentStatus(statusData.status);
+
+          if (statusData.actions && statusData.actions.length > 0) {
+            setAgentActions(statusData.actions);
+          }
+
+          if (statusData.status === 'needs_human') {
+            setNeedsHumanAlert(true);
+            addLog('HUMAN_REQUIRED', 'Agent paused: Sign-in or OTP required on site.', 'warn');
+          }
+
+          if (statusData.status === 'succeeded') {
+            clearInterval(pollInterval);
+            setIsAgentRunning(false);
+            addLog('AGENT_SUCCEEDED', `Agent finished exploring ${targetUrl}!`, 'success');
+
+            // Synthesize Master Prompt
+            addLog('SYNTHESIZING', 'Gemini is compiling verified features into Master Prompt...', 'info');
+            const activeKey = apiSlots[1]?.key || '';
+            const synthRes = await fetch(`${BACKEND_URL}/api/agent/synthesize`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                url: targetUrl,
+                actions: statusData.actions || [],
+                data: statusData.data || {},
+                apiKey: activeKey
+              })
+            });
+            const synthData = await synthRes.json();
+            setPromptText(synthData.masterPrompt);
+            alert('রিসার্চ সম্পন্ন হয়েছে! Master Prompt ট্যাবে গিয়ে আপনার ওয়েবসাইটের সম্পূর্ণ কোড স্পেসিফিকেশন দেখুন।');
+          }
+
+          if (['failed', 'timed_out', 'stopped'].includes(statusData.status)) {
+            clearInterval(pollInterval);
+            setIsAgentRunning(false);
+            addLog('AGENT_STOPPED', `Agent stopped: ${statusData.status}`, 'error');
+          }
+        } catch (pollErr: any) {
+          console.error('Polling error:', pollErr);
+        }
+      }, 3500);
+
     } catch (err: any) {
-      addLog('ROBOT_FAILED', err.message, 'error');
-      setCurrentActionLog('❌ ব্রাউজার রোবট কানেকশনে ত্রুটি হয়েছে।');
-      alert(`Robot Error: ${err.message}`);
-    } finally {
-      setIsRobotRunning(false);
+      setIsAgentRunning(false);
+      setAgentStatus('ERROR');
+      addLog('AGENT_ERROR', err.message, 'error');
+      alert(`Agent Error: ${err.message}`);
     }
   };
 
@@ -134,11 +185,11 @@ export default function App() {
       <header style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: '16px', padding: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <div style={{ width: '40px', height: '40px', background: '#10b981', color: '#020617', fontWeight: 900, borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <MousePointerClick size={22} />
+            <Bot size={24} />
           </div>
           <div>
-            <h1 style={{ fontSize: '1.1rem', margin: 0, color: '#ffffff' }}>Autonomous Robot Clicker</h1>
-            <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Browserless Cloud Chromium Agent</span>
+            <h1 style={{ fontSize: '1.1rem', margin: 0, color: '#ffffff' }}>Universal AI Web Agent</h1>
+            <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>1-by-1 Button & Feature Deep Explorer</span>
           </div>
         </div>
 
@@ -153,7 +204,7 @@ export default function App() {
       {/* Navigation Tabs */}
       <nav style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '12px', marginBottom: '16px' }}>
         {[
-          { id: 'browser', label: '🤖 Robot Button Clicker' },
+          { id: 'agent', label: '🤖 Universal AI Agent' },
           { id: 'master_prompt', label: '📄 Master Prompt' },
           { id: 'console', label: `📟 Live Console (${logs.length})` },
           { id: 'ai_chat', label: '💬 AI Chat' },
@@ -174,57 +225,83 @@ export default function App() {
         ))}
       </nav>
 
-      {/* TAB 1: 1-BY-1 REAL BUTTON CLICKER */}
-      {activeTab === 'browser' && (
+      {/* TAB 1: UNIVERSAL AGENT */}
+      {activeTab === 'agent' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          
           <div style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: '16px', padding: '16px' }}>
-            <h3 style={{ fontSize: '1rem', color: '#10b981', margin: '0 0 4px 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <MousePointerClick size={18} /> Autonomous 1-by-1 Button Interactor
+            <h3 style={{ fontSize: '1rem', color: '#10b981', margin: '0 0 6px 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Bot size={20} /> Autonomous Button & Feature Explorer
             </h3>
-            <p style={{ fontSize: '0.8rem', color: '#94a3b8', margin: '0 0 12px 0' }}>
-              ফোন ছোঁয়ার দরকার নেই—রোবট Browserless-এ সাইট খুলে প্রতিটি বাটনে নিজে ক্লিক করে কী অ্যাকশন হয় তা পরীক্ষা করবে।
+            <p style={{ fontSize: '0.8rem', color: '#94a3b8', margin: '0 0 14px 0' }}>
+              যেকোনো ওয়েবসাইটের লিংক দিন। রোবট নিজে ঢুকে প্রতিটি বাটন ক্লিক করবে, ফর্ম টেস্ট করবে এবং সম্পূর্ণ ফিচার বুঝে প্রম্পট বানাবে।
             </p>
 
-            <form onSubmit={handleStartRobot} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <input
-                type="url"
-                required
-                value={targetUrl}
-                onChange={e => setTargetUrl(e.target.value)}
-                style={{ width: '100%', background: '#020617', border: '1px solid #334155', padding: '12px', borderRadius: '10px', color: '#ffffff', outline: 'none' }}
-              />
+            <form onSubmit={handleLaunchAgent} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div>
+                <label style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Target Website URL (Any Website)</label>
+                <input
+                  type="url"
+                  required
+                  placeholder="https://example.com বা যেকোনো সাইটের লিংক লিখুন"
+                  value={targetUrl}
+                  onChange={e => setTargetUrl(e.target.value)}
+                  style={{ width: '100%', background: '#020617', border: '1px solid #334155', padding: '12px', borderRadius: '8px', color: '#ffffff', marginTop: '4px', outline: 'none' }}
+                />
+              </div>
+
               <button 
                 type="submit" 
-                disabled={isRobotRunning}
-                style={{ background: '#10b981', color: '#020617', padding: '14px', borderRadius: '10px', fontWeight: 700, border: 'none', cursor: 'pointer' }}
+                disabled={isAgentRunning}
+                style={{ background: '#10b981', color: '#020617', padding: '14px', borderRadius: '10px', fontWeight: 700, border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
               >
-                {isRobotRunning ? 'রোবট একে একে বাটনে ক্লিক করছে... (ফোন রেখে দিন)' : 'Start Autonomous Button-by-Button Explorer'}
+                {isAgentRunning ? <Loader2 className="animate-spin" size={18} /> : <Play size={18} />}
+                {isAgentRunning ? 'রোবট একে একে বাটন ক্লিক করছে... (ফোন রেখে দিন)' : 'Launch Autonomous Agent on this Site'}
               </button>
             </form>
 
-            {currentActionLog && (
-              <div style={{ marginTop: '12px', padding: '10px 14px', background: '#020617', border: '1px solid #10b981', borderRadius: '8px', color: '#34d399', fontSize: '0.85rem' }}>
-                {currentActionLog}
+            {agentStatus !== 'IDLE' && (
+              <div style={{ marginTop: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#020617', padding: '10px 14px', borderRadius: '8px', border: '1px solid #334155' }}>
+                <span style={{ fontSize: '0.8rem', color: '#94a3b8' }}>Target: {targetUrl}</span>
+                <span style={{ 
+                  fontSize: '0.75rem', fontWeight: 700, padding: '4px 10px', borderRadius: '12px',
+                  background: agentStatus === 'succeeded' ? '#064e3b' : agentStatus === 'running' ? '#1e3a8a' : '#78350f',
+                  color: agentStatus === 'succeeded' ? '#34d399' : agentStatus === 'running' ? '#60a5fa' : '#fbbf24'
+                }}>
+                  STATUS: {agentStatus.toUpperCase()}
+                </span>
               </div>
             )}
           </div>
 
-          {/* Real Clicked Buttons Table */}
-          {testedButtons.length > 0 && (
+          {needsHumanAlert && (
+            <div style={{ background: '#451a03', border: '1px solid #d97706', padding: '16px', borderRadius: '12px' }}>
+              <h4 style={{ color: '#fbbf24', margin: '0 0 6px 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <AlertTriangle size={18} /> Human Intervention Needed
+              </h4>
+              <p style={{ fontSize: '0.8rem', color: '#fef3c7', margin: 0 }}>
+                এই সাইটে ক্যাপচা বা লগইন প্রয়োজন।
+              </p>
+            </div>
+          )}
+
+          {/* Live Action History Log */}
+          {agentActions.length > 0 && (
             <div style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: '16px', padding: '16px' }}>
               <h4 style={{ margin: '0 0 12px 0', color: '#38bdf8', fontSize: '0.9rem' }}>
-                🖱️ রোবট যেসব বাটনে নিজে ক্লিক করে পরীক্ষা করেছে ({testedButtons.length} টি):
+                ⚡ রোবটের নেওয়া লাইভ পদক্ষেপসমূহ ({agentActions.length} টি সম্পন্ন):
               </h4>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {testedButtons.map((btn, idx) => (
-                  <div key={idx} style={{ background: '#020617', border: '1px solid #334155', padding: '10px 14px', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: '0.85rem', color: '#ffffff', fontWeight: 600 }}>🔘 "{btn.buttonText}"</span>
-                    <span style={{ fontSize: '0.75rem', color: '#34d399', background: '#064e3b', padding: '3px 8px', borderRadius: '6px' }}>{btn.observedAction}</span>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '350px', overflowY: 'auto' }}>
+                {agentActions.map((act, i) => (
+                  <div key={i} style={{ background: '#020617', border: '1px solid #334155', padding: '10px 14px', borderRadius: '8px', fontSize: '0.8rem', lineHeight: '1.4' }}>
+                    <div style={{ color: '#10b981', fontWeight: 600 }}>Step {i + 1}: {act.action || act.type || 'Action Executed'}</div>
+                    <div style={{ color: '#e2e8f0', marginTop: '2px' }}>{act.description || act.target || JSON.stringify(act)}</div>
                   </div>
                 ))}
               </div>
             </div>
           )}
+
         </div>
       )}
 
@@ -250,11 +327,22 @@ export default function App() {
 
       {/* TAB 3: LIVE CONSOLE */}
       {activeTab === 'console' && (
-        <div style={{ background: '#020617', border: '1px solid #1e293b', borderRadius: '16px', padding: '16px' }}>
+        <div style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: '16px', padding: '16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+            <span style={{ fontSize: '0.9rem', color: '#38bdf8', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Terminal size={18} /> Real-Time Telemetry Feed
+            </span>
+            <button 
+              onClick={() => setLogs([])}
+              style={{ background: '#7f1d1d', color: '#fecaca', padding: '6px 12px', borderRadius: '8px', border: 'none', fontSize: '0.75rem', cursor: 'pointer' }}
+            >
+              Clear
+            </button>
+          </div>
           <div style={{ height: '360px', overflowY: 'auto', background: '#000000', padding: '12px', borderRadius: '10px', fontFamily: 'monospace', fontSize: '0.8rem' }}>
             {logs.map(log => (
               <div key={log.id} style={{ marginBottom: '6px' }}>
-                <span style={{ color: '#64748b' }}>[{log.time}]</span> <span style={{ color: '#10b981' }}>[{log.stage}]</span> <span style={{ color: '#f8fafc' }}>{log.message}</span>
+                <span style={{ color: '#64748b' }}>[{log.time}]</span> <span style={{ color: '#10b981' }}>[{log.stage}]</span> <span style={{ color: log.type === 'error' ? '#f43f5e' : log.type === 'success' ? '#34d399' : '#f8fafc' }}>{log.message}</span>
               </div>
             ))}
             <div ref={consoleBottomRef} />
