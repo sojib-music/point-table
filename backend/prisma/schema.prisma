@@ -1,0 +1,318 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum TaskStatus {
+  INITIALIZING
+  VALIDATING_URL
+  STARTING_BROWSER
+  OPENING_WEBSITE
+  DISCOVERING_SIGNUP
+  WAITING_FOR_AUTH
+  REGISTERING
+  WAITING_FOR_VERIFICATION
+  LOGGING_IN
+  DISCOVERING_PAGES
+  ANALYZING_FEATURES
+  CAPTURING_SCREENSHOTS
+  GENERATING_AI_REPORT
+  CREATING_MASTER_PROMPT
+  COMPLETED
+  FAILED
+  PAUSED
+  CANCELLED
+}
+
+enum FeatureStatus {
+  CONFIRMED
+  OBSERVED
+  INFERRED
+  UNTESTED
+  UNAVAILABLE
+}
+
+enum ApiSlotCategory {
+  AI
+  SEARCH
+  RESEARCH
+  BROWSER
+  SCREENSHOT
+  IMAGE
+  VOICE
+  EMAIL
+  CUSTOM
+}
+
+model User {
+  id              String           @id @default(uuid())
+  email           String           @unique
+  passwordHash    String
+  name            String?
+  role            Role             @default(USER)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  projects        Project[]
+  apiConnections  ApiConnection[]
+  databases       DatabaseConnection[]
+  settings        UserSettings?
+  auditLogs       AuditLog[]
+}
+
+model Project {
+  id              String           @id @default(uuid())
+  userId          String
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name            String
+  targetUrl       String
+  description     String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  analyses        Analysis[]
+  masterPrompts   MasterPrompt[]
+
+  @@index([userId])
+}
+
+model Analysis {
+  id              String           @id @default(uuid())
+  projectId       String
+  project         Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  status          TaskStatus       @default(INITIALIZING)
+  progress        Int              @default(0)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  browserSession  BrowserSession?
+  pages           DiscoveredPage[]
+  features        DiscoveredFeature[]
+  screenshots     Screenshot[]
+  report          AnalysisReport?
+  tasks           AgentTask[]
+
+  @@index([projectId])
+}
+
+model BrowserSession {
+  id              String           @id @default(uuid())
+  analysisId      String           @unique
+  analysis        Analysis         @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  remoteSessionId String?
+  currentUrl      String
+  isActive        Boolean          @default(true)
+  requiresAuth    Boolean          @default(false)
+  authPrompt      String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+}
+
+model DiscoveredPage {
+  id              String           @id @default(uuid())
+  analysisId      String
+  analysis        Analysis         @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  url             String
+  title           String?
+  category        String           // e.g., AUTH, DASHBOARD, TOOL, SETTINGS
+  httpStatus      Int              @default(200)
+  createdAt       DateTime         @default(now())
+
+  features        DiscoveredFeature[]
+  screenshots     Screenshot[]
+
+  @@index([analysisId, url])
+}
+
+model DiscoveredFeature {
+  id              String           @id @default(uuid())
+  analysisId      String
+  analysis        Analysis         @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  pageId          String?
+  page            DiscoveredPage?  @relation(fields: [pageId], references: [id], onDelete: SetNull)
+  name            String
+  purpose         String
+  userInteraction String
+  inputFields     Json?
+  observedOutput  String?
+  status          FeatureStatus    @default(OBSERVED)
+  createdAt       DateTime         @default(now())
+
+  @@index([analysisId])
+}
+
+model Screenshot {
+  id              String           @id @default(uuid())
+  analysisId      String
+  analysis        Analysis         @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  pageId          String?
+  page            DiscoveredPage?  @relation(fields: [pageId], references: [id], onDelete: SetNull)
+  storagePath     String           // Persistent object storage URL
+  viewport        String           // 'desktop' or 'mobile'
+  masked          Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+
+  @@index([analysisId])
+}
+
+model AnalysisReport {
+  id              String           @id @default(uuid())
+  analysisId      String           @unique
+  analysis        Analysis         @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  uiUxSpec        Json
+  technicalSpec   Json
+  rawSummary      String
+  createdAt       DateTime         @default(now())
+}
+
+model MasterPrompt {
+  id              String           @id @default(uuid())
+  projectId       String
+  project         Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title           String
+  content         String           @db.Text
+  version         Int              @default(1)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  versions        PromptVersion[]
+
+  @@index([projectId])
+}
+
+model PromptVersion {
+  id              String           @id @default(uuid())
+  masterPromptId  String
+  masterPrompt    MasterPrompt     @relation(fields: [masterPromptId], references: [id], onDelete: Cascade)
+  versionNumber   Int
+  content         String           @db.Text
+  changeLog       String?
+  createdAt       DateTime         @default(now())
+
+  @@index([masterPromptId])
+}
+
+model AgentTask {
+  id              String           @id @default(uuid())
+  analysisId      String
+  analysis        Analysis         @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  stage           TaskStatus
+  message         String
+  payload         Json?
+  timestamp       DateTime         @default(now())
+
+  @@index([analysisId, timestamp])
+}
+
+model UserSettings {
+  id              String           @id @default(uuid())
+  userId          String           @unique
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  theme           String           @default("dark")
+  maxSearchDepth  Int              @default(3)
+  safeModeOnly    Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+}
+
+model ApiConnection {
+  id              String           @id @default(uuid())
+  userId          String
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  slotNumber      Int              // 1 to 30
+  name            String
+  provider        String           // e.g., GEMINI, OPENAI, CLAUDE, TAVILY
+  category        ApiSlotCategory
+  endpoint        String?
+  encryptedKey    String
+  modelName       String?
+  isPrimary       Boolean          @default(false)
+  isBackup        Boolean          @default(false)
+  isEnabled       Boolean          @default(true)
+  healthStatus    String           @default("UNKNOWN") // HEALTHY, DEGRADED, FAILING
+  lastUsedAt      DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  healthChecks    ApiHealthCheck[]
+  usageLogs       ApiUsageLog[]
+
+  @@unique([userId, slotNumber])
+  @@index([userId])
+}
+
+model ApiHealthCheck {
+  id              String           @id @default(uuid())
+  connectionId    String
+  connection      ApiConnection    @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  status          String
+  latencyMs       Int
+  errorDetails    String?
+  checkedAt       DateTime         @default(now())
+
+  @@index([connectionId])
+}
+
+model ApiUsageLog {
+  id              String           @id @default(uuid())
+  connectionId    String
+  connection      ApiConnection    @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  tokensUsed      Int              @default(0)
+  statusCode      Int
+  durationMs      Int
+  createdAt       DateTime         @default(now())
+
+  @@index([connectionId, createdAt])
+}
+
+model DatabaseConnection {
+  id              String           @id @default(uuid())
+  userId          String
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name            String
+  provider        String           // NEON, SUPABASE, POSTGRES, MYSQL
+  encryptedConnStr String
+  isPrimary       Boolean          @default(false)
+  isReadOnly      Boolean          @default(true)
+  status          String           @default("DISCONNECTED")
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  logs            DatabaseConnectionLog[]
+
+  @@index([userId])
+}
+
+model DatabaseConnectionLog {
+  id              String           @id @default(uuid())
+  connectionId    String
+  connection      DatabaseConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  operation       String
+  success         Boolean
+  message         String?
+  createdAt       DateTime         @default(now())
+
+  @@index([connectionId])
+}
+
+model AuditLog {
+  id              String           @id @default(uuid())
+  userId          String?
+  user            User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action          String
+  resourceType    String
+  ipAddress       String?
+  metadata        Json?
+  createdAt       DateTime         @default(now())
+
+  @@index([userId, createdAt])
+}
