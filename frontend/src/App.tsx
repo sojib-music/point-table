@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
-  Globe, Database, Key, Terminal, MessageSquare, 
-  Sparkles, Send, Zap, Bot, Play, CheckCircle2, AlertTriangle, Loader2, Lock, Unlock
+  Globe, Terminal, Send, Bot, Play, AlertTriangle, Loader2, Lock, Unlock, Download, Copy, Check, Layers
 } from 'lucide-react';
 
 const BACKEND_URL = 'https://ai-recher.onrender.com';
@@ -12,8 +11,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('agent');
   const [backendStatus, setBackendStatus] = useState<'checking' | 'connected' | 'error'>('checking');
 
-  // URL & Credentials State
-  const [targetUrl, setTargetUrl] = useState('https://triplestrikeesportspointtabil.xyz/');
+  // Target & Auto-Login Credentials
+  const [targetUrl, setTargetUrl] = useState('');
   const [useAuth, setUseAuth] = useState(false);
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
@@ -21,13 +20,12 @@ export default function App() {
   // Agent State
   const [isAgentRunning, setIsAgentRunning] = useState(false);
   const [agentStatus, setAgentStatus] = useState<string>('IDLE');
-  const [runId, setRunId] = useState<string>('');
   const [agentActions, setAgentActions] = useState<Array<any>>([]);
   const [needsHumanAlert, setNeedsHumanAlert] = useState(false);
 
   // Live Console Logs
   const [logs, setLogs] = useState<Array<{ id: string; time: string; stage: string; message: string; type: string }>>([
-    { id: '1', time: new Date().toLocaleTimeString(), stage: 'SYSTEM', message: 'Assisted Auto-Login Agent Ready.', type: 'success' }
+    { id: '1', time: new Date().toLocaleTimeString(), stage: 'SYSTEM', message: 'Full Site Rebuild & Feature Blueprint Engine Ready.', type: 'success' }
   ]);
   const consoleBottomRef = useRef<HTMLDivElement>(null);
 
@@ -41,14 +39,14 @@ export default function App() {
 
   // AI Chat Messages
   const [chatInput, setChatInput] = useState('');
-  const [chatMessages, setChatMessages] = useState<Array<{ sender: 'user' | 'ai'; text: string; engine?: string }>>([
-    { sender: 'ai', text: 'হ্যালো! অটো-লগইন ইঞ্জিন প্রস্তুত। পাসওয়ার্ড সুরক্ষিত সাইটের ভেতর ঢুকেও পয়েন্ট টেবিল অ্যানালাইসিস করা যাবে।' }
+  const [chatMessages, setChatMessages] = useState<Array<{ sender: 'user' | 'ai'; text: string }>>([
+    { sender: 'ai', text: 'হ্যালো! যেকোনো ওয়েবসাইটের লিংক দিন—প্রতিটি ফিচার ও বাটন ১ বাই ১ স্ক্যান করে হুবহু একই সাইট বানানোর সম্পূর্ণ ব্লু-প্রিন্ট (Master Prompt) তৈরি করে দেব।' }
   ]);
   const [isAiReplying, setIsAiReplying] = useState(false);
 
   // Master Prompt State
   const [copied, setCopied] = useState(false);
-  const [promptText, setPromptText] = useState('# MASTER PROMPT STUDIO\n\nRun the agent to inspect internal dashboards and generate complete code.');
+  const [promptText, setPromptText] = useState('# MASTER REBUILD BLUEPRINT\n\nEnter any website URL and launch the agent to inspect every page, button, UI/UX, and feature 1-by-1.');
 
   useEffect(() => {
     fetch(`${BACKEND_URL}/api/health`)
@@ -65,23 +63,23 @@ export default function App() {
     setTimeout(() => consoleBottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
   };
 
-  // LAUNCH AGENT (WITH AUTO-LOGIN)
+  // LAUNCH DEEP CLONE AGENT
   const handleLaunchAgent = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!targetUrl.trim()) return alert('অনুগ্রহ করে সাইটের লিঙ্ক দিন!');
+    if (!targetUrl.trim()) return alert('অনুগ্রহ করে সাইটের লিংক দিন!');
 
     setIsAgentRunning(true);
     setAgentStatus('STARTING');
     setAgentActions([]);
     setNeedsHumanAlert(false);
 
-    addLog('AGENT_START', `Target: ${targetUrl} (Auth Assistance: ${useAuth ? 'ACTIVE' : 'OFF'})`, 'info');
+    addLog('AGENT_START', `Starting 1-by-1 Full Feature Audit for: ${targetUrl}`, 'info');
 
     try {
       const payload: any = { startUrl: targetUrl.trim() };
       if (useAuth && authEmail && authPassword) {
         payload.authCredentials = { email: authEmail, password: authPassword };
-        addLog('AUTH', 'Credentials provided. Robot will log in automatically.', 'info');
+        addLog('AUTH', 'Credentials attached. Agent will authenticate and crawl inside.', 'info');
       }
 
       const startRes = await fetch(`${BACKEND_URL}/api/agent/start`, {
@@ -94,11 +92,9 @@ export default function App() {
       if (startData.error) throw new Error(startData.error);
 
       const currentRunId = startData.id;
-      setRunId(currentRunId);
       setAgentStatus('RUNNING');
-      addLog('AGENT_RUNNING', `Agent Run ID: ${currentRunId}. Robot is now exploring inside...`, 'info');
+      addLog('AGENT_RUNNING', `Cloud Agent Active (ID: ${currentRunId}). Auditing buttons & pages...`, 'info');
 
-      // Auto-Polling Loop
       const pollInterval = setInterval(async () => {
         try {
           const statusRes = await fetch(`${BACKEND_URL}/api/agent/status/${currentRunId}`);
@@ -112,14 +108,15 @@ export default function App() {
 
           if (statusData.status === 'needs_human') {
             setNeedsHumanAlert(true);
-            addLog('HUMAN_REQUIRED', 'Agent paused: OTP or email code verification needed.', 'warn');
+            addLog('HUMAN_REQUIRED', 'Paused: Website requires manual OTP/Verification.', 'warn');
           }
 
           if (statusData.status === 'succeeded') {
             clearInterval(pollInterval);
             setIsAgentRunning(false);
-            addLog('AGENT_SUCCEEDED', `Exploration finished! Generating full specification...`, 'success');
+            addLog('AGENT_SUCCEEDED', 'Full 1-by-1 site inspection completed!', 'success');
 
+            addLog('SYNTHESIZING', 'Writing exhaustive Rebuild Master Prompt via Gemini Carbon/Flash...', 'info');
             const activeKey = apiSlots[1]?.key || '';
             const synthRes = await fetch(`${BACKEND_URL}/api/agent/synthesize`, {
               method: 'POST',
@@ -133,15 +130,16 @@ export default function App() {
             });
             const synthData = await synthRes.json();
             setPromptText(synthData.masterPrompt);
-            alert('ভেতরের ড্যাশবোর্ড স্ক্যান সম্পন্ন হয়েছে! Master Prompt ট্যাবে গিয়ে পয়েন্ট টেবিল ও আসল কোড দেখুন।');
+            setActiveTab('master_prompt'); // Auto-open Master Prompt tab when done
+            alert('সম্পূর্ণ সাইটের প্রতিটি ফিচার স্ক্যান সফল! হুবহু একই সাইট বানানোর মাস্টার প্রম্পট তৈরি হয়ে গেছে।');
           }
 
           if (['failed', 'timed_out', 'stopped'].includes(statusData.status)) {
             clearInterval(pollInterval);
             setIsAgentRunning(false);
-            addLog('AGENT_STOPPED', `Agent stopped: ${statusData.status}`, 'error');
+            addLog('AGENT_STOPPED', `Stopped with status: ${statusData.status}`, 'error');
           }
-        } catch (pollErr: any) {
+        } catch (pollErr) {
           console.error('Polling error:', pollErr);
         }
       }, 3500);
@@ -154,7 +152,7 @@ export default function App() {
     }
   };
 
-  // SEND MESSAGE
+  // AI CHAT
   const handleSendAiMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!chatInput.trim()) return;
@@ -171,7 +169,7 @@ export default function App() {
         body: JSON.stringify({ message: msg, apiKey: activeKey })
       });
       const data = await response.json();
-      setChatMessages(prev => [...prev, { sender: 'ai', text: data.reply || data.error, engine: data.engine }]);
+      setChatMessages(prev => [...prev, { sender: 'ai', text: data.reply || data.error }]);
     } catch (err: any) {
       setChatMessages(prev => [...prev, { sender: 'ai', text: `⚠️ Error: ${err.message}` }]);
     } finally {
@@ -195,11 +193,11 @@ export default function App() {
       <header style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: '16px', padding: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <div style={{ width: '40px', height: '40px', background: '#10b981', color: '#020617', fontWeight: 900, borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Bot size={24} />
+            <Layers size={24} />
           </div>
           <div>
-            <h1 style={{ fontSize: '1.1rem', margin: 0, color: '#ffffff' }}>Auto-Login AI Agent</h1>
-            <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Protected Dashboard & Point Table Explorer</span>
+            <h1 style={{ fontSize: '1.1rem', margin: 0, color: '#ffffff' }}>AI Site Clone Architect</h1>
+            <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>1-by-1 Feature & Rebuild Blueprint Builder</span>
           </div>
         </div>
 
@@ -214,8 +212,8 @@ export default function App() {
       {/* Tabs */}
       <nav style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '12px', marginBottom: '16px' }}>
         {[
-          { id: 'agent', label: '🤖 Auto-Login Agent' },
-          { id: 'master_prompt', label: '📄 Master Prompt' },
+          { id: 'agent', label: '🤖 Full Site Inspector' },
+          { id: 'master_prompt', label: '📄 Rebuild Blueprint' },
           { id: 'console', label: `📟 Live Console (${logs.length})` },
           { id: 'ai_chat', label: '💬 AI Chat' },
           { id: 'api_slots', label: '🔑 API Slots' },
@@ -235,16 +233,16 @@ export default function App() {
         ))}
       </nav>
 
-      {/* TAB 1: AGENT RUNNER */}
+      {/* TAB 1: FULL SITE INSPECTOR */}
       {activeTab === 'agent' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           
           <div style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: '16px', padding: '16px' }}>
             <h3 style={{ fontSize: '1rem', color: '#10b981', margin: '0 0 6px 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Bot size={20} /> Deep Dashboard & Point Table Crawler
+              <Bot size={20} /> 1-by-1 Feature & Rebuild Inspector
             </h3>
             <p style={{ fontSize: '0.8rem', color: '#94a3b8', margin: '0 0 14px 0' }}>
-              লগইন পেজ পার হয়ে ভেতরের আসল ড্যাশবোর্ড ও পয়েন্ট টেবিল দেখতে নিচে লগইন তথ্য দিন।
+              সাইটের লিংক দিন। রোবট প্রতিটি পেজ ও বাটন পরীক্ষা করে হুবহু একই ওয়েবসাইট বানানোর সম্পূর্ণ কোড-প্রম্পট তৈরি করবে।
             </p>
 
             <form onSubmit={handleLaunchAgent} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -253,13 +251,14 @@ export default function App() {
                 <input
                   type="url"
                   required
+                  placeholder="https://example.com"
                   value={targetUrl}
                   onChange={e => setTargetUrl(e.target.value)}
                   style={{ width: '100%', background: '#020617', border: '1px solid #334155', padding: '12px', borderRadius: '8px', color: '#ffffff', marginTop: '4px', outline: 'none' }}
                 />
               </div>
 
-              {/* Toggle to Enable Assisted Auto-Login */}
+              {/* Optional Auto-Login for Protected Sites */}
               <div style={{ background: '#020617', border: '1px solid #334155', borderRadius: '10px', padding: '12px' }}>
                 <div 
                   onClick={() => setUseAuth(!useAuth)}
@@ -267,20 +266,17 @@ export default function App() {
                 >
                   <span style={{ fontSize: '0.85rem', color: '#ffffff', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600 }}>
                     {useAuth ? <Unlock size={18} className="text-emerald-400" /> : <Lock size={18} className="text-amber-400" />}
-                    লগইন পেজ পার হয়ে ভেতরে ঢুকতে চান? (Assisted Auto-Login)
+                    সাইটের ভেতরে ঢুকতে লগইন প্রয়োজন? (Auto-Login)
                   </span>
                   <input type="checkbox" checked={useAuth} onChange={() => {}} style={{ cursor: 'pointer' }} />
                 </div>
 
                 {useAuth && (
                   <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid #1e293b', paddingTop: '12px' }}>
-                    <p style={{ fontSize: '0.75rem', color: '#94a3b8', margin: 0 }}>
-                      * রোবট নিজে এই আইডি-পাসওয়ার্ড দিয়ে লগইন করে ভেতরের পয়েন্ট টেবিল স্ক্যান করবে।
-                    </p>
                     <input
                       type="text"
                       required={useAuth}
-                      placeholder="Login Email (e.g. user@gmail.com)"
+                      placeholder="Login Email / Username"
                       value={authEmail}
                       onChange={e => setAuthEmail(e.target.value)}
                       style={{ width: '100%', background: '#0f172a', border: '1px solid #334155', padding: '10px', borderRadius: '8px', color: '#ffffff', outline: 'none' }}
@@ -303,7 +299,7 @@ export default function App() {
                 style={{ background: '#10b981', color: '#020617', padding: '14px', borderRadius: '10px', fontWeight: 700, border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
               >
                 {isAgentRunning ? <Loader2 className="animate-spin" size={18} /> : <Play size={18} />}
-                {isAgentRunning ? 'রোবট লগইন করে ভেতরের ড্যাশবোর্ড দেখছে... (ফোন রেখে দিন)' : 'Launch Auto-Login Agent'}
+                {isAgentRunning ? 'রোবট প্রতিটি বাটন ও পেজ পরীক্ষা করছে...' : 'Start Full Site Inspection'}
               </button>
             </form>
 
@@ -324,24 +320,24 @@ export default function App() {
           {needsHumanAlert && (
             <div style={{ background: '#451a03', border: '1px solid #d97706', padding: '16px', borderRadius: '12px' }}>
               <h4 style={{ color: '#fbbf24', margin: '0 0 6px 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <AlertTriangle size={18} /> Email Verification / OTP Needed
+                <AlertTriangle size={18} /> Verification Needed
               </h4>
               <p style={{ fontSize: '0.8rem', color: '#fef3c7', margin: 0 }}>
-                লগইনের জন্য ইমেইল কোড বা ভেরিফিকেশন চাওয়া হয়েছে।
+                লগইনের জন্য OTP বা ক্যাপচা ভেরিফিকেশন প্রয়োজন।
               </p>
             </div>
           )}
 
-          {/* Live Action History Log */}
+          {/* Live Step List */}
           {agentActions.length > 0 && (
             <div style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: '16px', padding: '16px' }}>
               <h4 style={{ margin: '0 0 12px 0', color: '#38bdf8', fontSize: '0.9rem' }}>
-                ⚡ রোবটের নেওয়া লাইভ পদক্ষেপসমূহ ({agentActions.length} টি সম্পন্ন):
+                ⚡ রোবটের পরীক্ষাকৃত পদক্ষেপসমূহ ({agentActions.length} টি সম্পন্ন):
               </h4>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '350px', overflowY: 'auto' }}>
                 {agentActions.map((act, i) => (
                   <div key={i} style={{ background: '#020617', border: '1px solid #334155', padding: '10px 14px', borderRadius: '8px', fontSize: '0.8rem', lineHeight: '1.4' }}>
-                    <div style={{ color: '#10b981', fontWeight: 600 }}>Step {i + 1}: {act.action || act.type || 'Action Executed'}</div>
+                    <div style={{ color: '#10b981', fontWeight: 600 }}>Step {i + 1}: {act.action || act.type || 'Action'}</div>
                     <div style={{ color: '#e2e8f0', marginTop: '2px' }}>{act.description || act.target || JSON.stringify(act)}</div>
                   </div>
                 ))}
@@ -352,22 +348,44 @@ export default function App() {
         </div>
       )}
 
-      {/* TAB 2: MASTER PROMPT STUDIO */}
+      {/* TAB 2: REBUILD BLUEPRINT (MASTER PROMPT) */}
       {activeTab === 'master_prompt' && (
         <div style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: '16px', padding: '16px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-            <h3 style={{ margin: 0, fontSize: '1rem', color: '#ffffff' }}>Master Prompt Specification</h3>
-            <button
-              onClick={() => { navigator.clipboard.writeText(promptText); setCopied(true); setTimeout(() => setCopied(false), 2000); }}
-              style={{ background: '#10b981', color: '#020617', padding: '6px 14px', borderRadius: '8px', border: 'none', fontWeight: 700, fontSize: '0.75rem', cursor: 'pointer' }}
-            >
-              {copied ? 'Copied!' : 'Copy'}
-            </button>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: '1rem', color: '#ffffff' }}>Full Rebuild Blueprint (Master Prompt)</h3>
+              <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
+                Words: {promptText.trim().split(/\s+/).length} | Characters: {promptText.length}
+              </span>
+            </div>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button
+                onClick={() => { navigator.clipboard.writeText(promptText); setCopied(true); setTimeout(() => setCopied(false), 2000); }}
+                style={{ background: '#10b981', color: '#020617', padding: '8px 14px', borderRadius: '8px', border: 'none', fontWeight: 700, fontSize: '0.75rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
+              >
+                {copied ? <Check size={14} /> : <Copy size={14} />}
+                {copied ? 'Copied!' : 'Copy Prompt'}
+              </button>
+              <button
+                onClick={() => {
+                  const blob = new Blob([promptText], { type: 'text/markdown' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `REBUILD_BLUEPRINT_${Date.now()}.md`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+                style={{ background: '#1e293b', color: '#ffffff', padding: '8px 14px', borderRadius: '8px', border: '1px solid #334155', fontSize: '0.75rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
+              >
+                <Download size={14} /> Download .MD
+              </button>
+            </div>
           </div>
           <textarea
             value={promptText}
             onChange={e => setPromptText(e.target.value)}
-            style={{ width: '100%', height: '420px', background: '#020617', border: '1px solid #334155', borderRadius: '10px', color: '#38bdf8', padding: '14px', fontFamily: 'monospace', fontSize: '0.85rem', outline: 'none' }}
+            style={{ width: '100%', height: '440px', background: '#020617', border: '1px solid #334155', borderRadius: '10px', color: '#38bdf8', padding: '14px', fontFamily: 'monospace', fontSize: '0.85rem', outline: 'none', lineHeight: '1.5' }}
           />
         </div>
       )}
