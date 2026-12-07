@@ -39,11 +39,12 @@ app.get('/api/health', async (req, res) => {
   }
 });
 
-// 2. REAL GEMINI AI CHAT ENDPOINT
+// 2. REAL GEMINI 3.5 AI CHAT ENDPOINT
 app.post('/api/ai/chat', async (req, res) => {
   try {
-    const { message, apiKey } = req.body;
+    const { message, apiKey, model } = req.body;
     const activeKey = apiKey || process.env.GEMINI_API_KEY;
+    const targetModel = model || 'gemini-3.5-flash-lite'; // Updated to 3.5
 
     if (!activeKey) {
       return res.status(400).json({
@@ -54,7 +55,7 @@ app.post('/api/ai/chat', async (req, res) => {
 
     const ai = new GoogleGenAI({ apiKey: activeKey });
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: targetModel,
       contents: message
     });
 
@@ -68,7 +69,7 @@ app.post('/api/ai/chat', async (req, res) => {
 // 3. REAL AUTONOMOUS WEBSITE RESEARCH & PROMPT GENERATOR
 app.post('/api/research', async (req, res) => {
   try {
-    const { url, apiKey } = req.body;
+    const { url, apiKey, model } = req.body;
     if (!url) return res.status(400).json({ error: 'URL is required' });
 
     const safe = await isSafeUrl(url).catch(() => false);
@@ -76,19 +77,18 @@ app.post('/api/research', async (req, res) => {
       return res.status(400).json({ error: 'SSRF Guard: Private, localhost or blocked destination.' });
     }
 
-    // Fetch Target HTML
     const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 AI-Website-Intelligence-Engine/1.0' } });
     const html = await response.text();
 
     const titleMatch = html.match(/<title>(.*?)<\/title>/i);
     const pageTitle = titleMatch ? titleMatch[1] : url;
 
-    // Detect Features
     const hasForms = /<form/i.test(html);
     const hasPassword = /type=["']password["']/i.test(html);
     const hasSearch = /type=["']search["']|name=["']q["']/i.test(html);
 
     const activeKey = apiKey || process.env.GEMINI_API_KEY;
+    const targetModel = model || 'gemini-3.5-flash-lite'; // Updated to 3.5
     let masterPrompt = '';
 
     if (activeKey) {
@@ -100,7 +100,7 @@ Detected Elements: Form=${hasForms}, Auth Gate=${hasPassword}, Search=${hasSearc
 Generate: Overview, Tech Stack, Components, Database Schema, and Development Steps.`;
 
       const aiRes = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: targetModel,
         contents: prompt
       });
       masterPrompt = aiRes.text || '';
