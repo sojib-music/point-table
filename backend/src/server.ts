@@ -16,18 +16,19 @@ app.use(express.json());
 const BROWSERLESS_TOKEN = process.env.BROWSER_WORKER_TOKEN || '2VldA5QnJMzPzfF7bdd9b9e254b30bf1ce774490feb9a7712';
 const BROWSERLESS_HOST = 'https://production-sfo.browserless.io';
 
-const MODELS = [
-  'gemini-4-hydrogen',
-  'gemini-3.5-flash-lite',
+// Deep Reasoning Priority for Master Blueprint Generation
+const BLUEPRINT_MODELS = [
+  'gemini-4-carbon',
   'gemini-3.5-flash',
-  'gemini-4-carbon'
+  'gemini-4-hydrogen',
+  'gemini-3.5-flash-lite'
 ];
 
-async function runGeminiWithFallback(apiKey: string, prompt: string) {
+async function runGeminiEngine(apiKey: string, prompt: string) {
   const ai = new GoogleGenAI({ apiKey });
   let lastError: any = null;
 
-  for (const model of MODELS) {
+  for (const model of BLUEPRINT_MODELS) {
     try {
       const res = await ai.models.generateContent({ model, contents: prompt });
       if (res && res.text) return { text: res.text, modelUsed: model };
@@ -55,26 +56,23 @@ app.post('/api/ai/chat', async (req: Request, res: Response) => {
     const keyToUse = apiKey || process.env.GEMINI_API_KEY;
     if (!keyToUse) return res.status(400).json({ reply: 'API Key missing' });
 
-    const result = await runGeminiWithFallback(keyToUse, message);
+    const result = await runGeminiEngine(keyToUse, message);
     res.json({ reply: result.text, engine: result.modelUsed });
   } catch (err: any) {
     res.status(500).json({ reply: `⚠️ Error: ${err.message}` });
   }
 });
 
-// 3. AUTONOMOUS AGENT RUN (With Auto-Login Assistance Support)
+// 3. DEEP CLONE & FEATURE-BY-FEATURE EXPLORER AGENT
 app.post('/api/agent/start', async (req: Request, res: Response) => {
   try {
     const { startUrl, authCredentials } = req.body;
 
-    if (!startUrl) {
-      return res.status(400).json({ error: 'Please provide a valid website URL.' });
-    }
+    if (!startUrl) return res.status(400).json({ error: 'Valid URL required.' });
 
     let targetHostname = '';
     try {
-      const parsed = new URL(startUrl);
-      targetHostname = parsed.hostname;
+      targetHostname = new URL(startUrl).hostname;
     } catch {
       return res.status(400).json({ error: 'Invalid URL format.' });
     }
@@ -82,31 +80,33 @@ app.post('/api/agent/start', async (req: Request, res: Response) => {
     const cleanDomain = targetHostname.replace(/^www\./, '');
     const allowedDomains = [cleanDomain, `www.${cleanDomain}`, targetHostname];
 
-    // Dynamic Task: If credentials provided, log in first, then crawl inner dashboard!
-    let dynamicTask = '';
+    let authInstructions = '';
     if (authCredentials && authCredentials.email && authCredentials.password) {
-      dynamicTask = `Navigate to ${startUrl}. 
-1. If redirected to /login.html or a login form, automatically type "${authCredentials.email}" into the email input field and "${authCredentials.password}" into the password field.
-2. Click the submit/login button (e.g. button#b or button[type="submit"]).
-3. Wait for authentication redirect into the private dashboard (e.g. /app/dashboard or main portal).
-4. Once logged in, systematically explore all inner pages: tournament tables, esports point tables, leaderboards, player profiles, and user settings.
-5. Click on buttons and tabs inside the dashboard and report an exhaustive breakdown of the internal platform.`;
-    } else {
-      dynamicTask = `Explore ${startUrl} autonomously. 
-1. Find all navigation links, buttons, and portals.
-2. Test buttons one by one (dropdowns, modals, forms).
-3. If an auth gate is found, document the login/signup inputs.
-4. Report an exhaustive summary of every discovered feature.`;
+      authInstructions = `FIRST, IF A LOGIN SCREEN APPEARS: Enter "${authCredentials.email}" into the email/username field and "${authCredentials.password}" into the password field, then click the login button and wait to enter the logged-in dashboard.`;
     }
+
+    // Exhaustive 1-by-1 Feature Audit Query
+    const cloneAuditTask = `You are an Expert Full-Stack Reverse Engineer. Explore ${startUrl} completely so we can build an EXACT IDENTICAL copy of this platform.
+${authInstructions}
+
+SYSTEMATIC 1-BY-1 EXPLORATION STEPS:
+1. UI/UX AUDIT: Record the exact visual style (dark/light mode, primary accent colors, background colors, typography, card styles, navbar/sidebar structure).
+2. PAGE-BY-PAGE NAVIGATION: Discover ALL pages, routes, tabs, and sidebar links. Visit each accessible page one by one.
+3. BUTTON-BY-BUTTON INTERACTION: On every page, inspect EVERY interactive button, dropdown, filter, modal trigger, and form. Click safe buttons one by one and record:
+   - Button name/label
+   - Exact input fields required (if form/modal opens)
+   - Exact behavior/output when triggered
+4. COMPLETE FEATURE INVENTORY: Document every single tool, calculator, table, user setting, upload/download flow, notification, and core mechanism present on the site.
+Return a deeply detailed, structured breakdown of every page, every button, and every feature.`;
 
     const response = await fetch(`${BROWSERLESS_HOST}/agent/run?token=${BROWSERLESS_TOKEN}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         startUrl: startUrl,
-        query: dynamicTask,
+        query: cloneAuditTask,
         allowedDomains: allowedDomains,
-        maxSteps: 35
+        maxSteps: 40 // Higher step limit to inspect every single tab & button
       })
     });
 
@@ -126,12 +126,8 @@ app.post('/api/agent/start', async (req: Request, res: Response) => {
 app.get('/api/agent/status/:runId', async (req: Request, res: Response) => {
   try {
     const { runId } = req.params;
-
     const response = await fetch(`${BROWSERLESS_HOST}/agent/run/${runId}?token=${BROWSERLESS_TOKEN}`);
-    if (!response.ok) {
-      const errText = await response.text();
-      return res.status(response.status).json({ error: errText });
-    }
+    if (!response.ok) return res.status(response.status).json({ error: await response.text() });
 
     const result = await response.json();
     res.json(result);
@@ -140,37 +136,42 @@ app.get('/api/agent/status/:runId', async (req: Request, res: Response) => {
   }
 });
 
-// 5. MASTER PROMPT SYNTHESIZER
+// 5. FULL REBUILD / CLONE MASTER PROMPT SYNTHESIZER
 app.post('/api/agent/synthesize', async (req: Request, res: Response) => {
   try {
     const { url, actions, data, apiKey } = req.body;
     const keyToUse = apiKey || process.env.GEMINI_API_KEY;
 
-    const prompt = `You are a Principal Software Architect reverse-engineering: ${url}
-An autonomous AI browser robot successfully explored the site (and navigated past login gates if authenticated).
+    const rebuildPrompt = `You are a Principal AI Software Architect. A user wants to BUILD AN EXACT SAME WEBSITE (100% feature parity) to: ${url}
 
-VERIFIED ACTIONS EXECUTED:
+Here is the real-world telemetry captured by our cloud browser robot while clicking through pages and buttons 1-by-1:
+
+AGENT ACTIONS EXECUTED:
 ${JSON.stringify(actions, null, 2)}
 
-EXTRACTED DATA:
+DISCOVERED PAGES, UI/UX, BUTTONS & DATA:
 ${JSON.stringify(data, null, 2)}
 
-TASK:
-Write an exhaustive, high-fidelity MASTER DEVELOPMENT PROMPT.
-Include ALL internal features discovered (Point tables, Tournaments, Authentication, Dashboards, Leaderboards):
-1. Executive Project Overview.
-2. Technology Stack (Frontend, Backend, Neon PostgreSQL, APIs).
-3. Complete Page Structure (Authentication pages + Logged-in Dashboard pages).
-4. Proposed Database Architecture (Prisma Schema with models for Users, Points, Tournaments, Teams, Sessions).
-5. Backend REST API Endpoints.
-6. Step-by-Step Implementation Roadmap.`;
+YOUR MISSION:
+Write an ultra-comprehensive, zero-ambiguity **MASTER REBUILD PROMPT** so that if a developer gives this prompt to an AI coding tool, it will build an EXACT CLONE of this website's functionality, flow, and UI/UX.
+
+Structure the Master Prompt into these mandatory sections:
+1. **Project Identity & Core Purpose**: Exact goal, target audience, and complete user journey.
+2. **UI/UX Design System**: Color palette (exact observed theme), layout structure (header/sidebar/mobile nav), card components, modal behavior, and typography.
+3. **Complete Page-by-Page Architecture**: Every single page/tab discovered, its URL route, and every UI component rendered on that page.
+4. **1-by-1 Feature & Button Specification**: List EVERY SINGLE button, form, and interactive tool discovered. For each one specify: [Feature Name] -> [Trigger/Button] -> [Input Fields & Validation] -> [Expected Backend Action & Output].
+5. **Exact Database Schema (Prisma / PostgreSQL)**: Every model, column, relation, and enum needed to store and serve all discovered features.
+6. **Backend REST API Specification**: Every endpoint, HTTP method, request payload, and response structure.
+7. **Step-by-Step Build Instructions**: Exact development sequence to recreate the entire site cleanly.
+
+CRITICAL: Do NOT leave anything out or generalize. Cover every observed feature 1 by 1.`;
 
     let masterPrompt = '';
     if (keyToUse) {
-      const aiRes = await runGeminiWithFallback(keyToUse, prompt);
+      const aiRes = await runGeminiEngine(keyToUse, rebuildPrompt);
       masterPrompt = aiRes.text;
     } else {
-      masterPrompt = `# BROWSERLESS AGENT COMPLETED FOR ${url}\nActions executed: ${actions?.length || 0}\n\nSummary:\n${JSON.stringify(data, null, 2)}`;
+      masterPrompt = `# CLONE BLUEPRINT FOR ${url}\nActions executed: ${actions?.length || 0}\n\nDiscovered Telemetry:\n${JSON.stringify(data, null, 2)}`;
     }
 
     res.json({ masterPrompt });
@@ -180,7 +181,7 @@ Include ALL internal features discovered (Point tables, Tournaments, Authenticat
 });
 
 app.get('/', (req: Request, res: Response) => {
-  res.send('Autonomous Browser Agent with Auto-Login Active');
+  res.send('Full Site Clone & Feature Blueprint Engine Active');
 });
 
 app.listen(PORT, () => {
