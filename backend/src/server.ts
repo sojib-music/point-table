@@ -62,43 +62,51 @@ app.post('/api/ai/chat', async (req: Request, res: Response) => {
   }
 });
 
-// 3. UNIVERSAL AUTONOMOUS AGENT RUN (Works on ANY Website)
+// 3. AUTONOMOUS AGENT RUN (With Auto-Login Assistance Support)
 app.post('/api/agent/start', async (req: Request, res: Response) => {
   try {
-    const { startUrl } = req.body;
+    const { startUrl, authCredentials } = req.body;
 
     if (!startUrl) {
       return res.status(400).json({ error: 'Please provide a valid website URL.' });
     }
 
-    // Dynamically extract domain so robot stays locked to the given website
     let targetHostname = '';
     try {
       const parsed = new URL(startUrl);
       targetHostname = parsed.hostname;
     } catch {
-      return res.status(400).json({ error: 'Invalid URL format. Example: https://example.com' });
+      return res.status(400).json({ error: 'Invalid URL format.' });
     }
 
     const cleanDomain = targetHostname.replace(/^www\./, '');
     const allowedDomains = [cleanDomain, `www.${cleanDomain}`, targetHostname];
 
-    // Universal 1-by-1 button-clicking instructions for Browserless AI
-    const universalTask = `Explore ${startUrl} autonomously. 
-1. Find all navigation links, menu bars, and interactive buttons.
-2. Click on the buttons one by one (dropdowns, modals, popups, tabs, forms).
-3. If a modal or popup opens, observe its content and safely close it.
-4. Detect all interactive features (authentication, search, forms, tools, e-commerce, uploads).
-5. Return a comprehensive summary of every single button clicked and every feature observed.`;
+    // Dynamic Task: If credentials provided, log in first, then crawl inner dashboard!
+    let dynamicTask = '';
+    if (authCredentials && authCredentials.email && authCredentials.password) {
+      dynamicTask = `Navigate to ${startUrl}. 
+1. If redirected to /login.html or a login form, automatically type "${authCredentials.email}" into the email input field and "${authCredentials.password}" into the password field.
+2. Click the submit/login button (e.g. button#b or button[type="submit"]).
+3. Wait for authentication redirect into the private dashboard (e.g. /app/dashboard or main portal).
+4. Once logged in, systematically explore all inner pages: tournament tables, esports point tables, leaderboards, player profiles, and user settings.
+5. Click on buttons and tabs inside the dashboard and report an exhaustive breakdown of the internal platform.`;
+    } else {
+      dynamicTask = `Explore ${startUrl} autonomously. 
+1. Find all navigation links, buttons, and portals.
+2. Test buttons one by one (dropdowns, modals, forms).
+3. If an auth gate is found, document the login/signup inputs.
+4. Report an exhaustive summary of every discovered feature.`;
+    }
 
     const response = await fetch(`${BROWSERLESS_HOST}/agent/run?token=${BROWSERLESS_TOKEN}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         startUrl: startUrl,
-        query: universalTask,
+        query: dynamicTask,
         allowedDomains: allowedDomains,
-        maxSteps: 30
+        maxSteps: 35
       })
     });
 
@@ -132,14 +140,14 @@ app.get('/api/agent/status/:runId', async (req: Request, res: Response) => {
   }
 });
 
-// 5. UNIVERSAL MASTER PROMPT SYNTHESIZER
+// 5. MASTER PROMPT SYNTHESIZER
 app.post('/api/agent/synthesize', async (req: Request, res: Response) => {
   try {
     const { url, actions, data, apiKey } = req.body;
     const keyToUse = apiKey || process.env.GEMINI_API_KEY;
 
     const prompt = `You are a Principal Software Architect reverse-engineering: ${url}
-An autonomous AI browser robot physically visited this website in the cloud and clicked on buttons one by one:
+An autonomous AI browser robot successfully explored the site (and navigated past login gates if authenticated).
 
 VERIFIED ACTIONS EXECUTED:
 ${JSON.stringify(actions, null, 2)}
@@ -148,12 +156,12 @@ EXTRACTED DATA:
 ${JSON.stringify(data, null, 2)}
 
 TASK:
-Write an exhaustive, high-fidelity MASTER DEVELOPMENT PROMPT for this specific website.
-Base your output STRICTLY on the real buttons and features verified above:
-1. Executive Project Overview (Purpose, Target Users, Core Value).
+Write an exhaustive, high-fidelity MASTER DEVELOPMENT PROMPT.
+Include ALL internal features discovered (Point tables, Tournaments, Authentication, Dashboards, Leaderboards):
+1. Executive Project Overview.
 2. Technology Stack (Frontend, Backend, Neon PostgreSQL, APIs).
-3. Every Discovered Feature (with inputs, outputs, user journey).
-4. Proposed Database Architecture (Prisma Schema with models for all verified data).
+3. Complete Page Structure (Authentication pages + Logged-in Dashboard pages).
+4. Proposed Database Architecture (Prisma Schema with models for Users, Points, Tournaments, Teams, Sessions).
 5. Backend REST API Endpoints.
 6. Step-by-Step Implementation Roadmap.`;
 
@@ -172,7 +180,7 @@ Base your output STRICTLY on the real buttons and features verified above:
 });
 
 app.get('/', (req: Request, res: Response) => {
-  res.send('Universal Autonomous Browser Agent is Active');
+  res.send('Autonomous Browser Agent with Auto-Login Active');
 });
 
 app.listen(PORT, () => {
