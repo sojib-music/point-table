@@ -20,6 +20,17 @@ const danger: React.CSSProperties = { ...btn, background: '#881337' };
 const row: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', alignItems: 'center' };
 const col: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 12 };
 const small: React.CSSProperties = { fontSize: '0.78rem', color: C.muted };
+const BN: Record<string, string> = { goto: 'পেজ খুলছে', click: 'বাটনে ক্লিক করছে', type: 'ফর্মে লিখছে', text: 'পেজের লেখা পড়ছে', snapshot: 'পেজের অবস্থা দেখছে', scroll: 'স্ক্রল করছে', waitForSelector: 'লোড হওয়ার অপেক্ষা করছে', back: 'আগের পেজে যাচ্ছে' };
+const explain = (act: any) => act.commands?.length
+  ? act.commands.map((c: any) => `${BN[c.method] || c.method}${c.url ? ` (${c.url})` : ''}`).join(' → ')
+  : act.tool?.includes('scraper') ? 'পেজ থেকে তথ্য সংগ্রহ করছে' : 'কাজ করছে';
+const loadLogs = (): Log[] => {
+  try {
+    const saved = localStorage.getItem('ai_engine_logs');
+    if (saved) return JSON.parse(saved);
+  } catch { /* ignore broken storage */ }
+  return [{ id: '1', time: new Date().toLocaleTimeString(), stage: 'SYSTEM', message: 'Platform Ready.', type: 'success' }];
+};
 const words = (t: string) => (t || '').trim().split(/\s+/).filter(Boolean).length;
 
 const loadSlots = (): Record<number, { provider: string; key: string }> => {
@@ -46,7 +57,9 @@ export default function App() {
   const [coverage, setCoverage] = useState<any>(null);
   const [historyList, setHistoryList] = useState<HistoryItem[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
-  const [logs, setLogs] = useState<Log[]>([{ id: '1', time: new Date().toLocaleTimeString(), stage: 'SYSTEM', message: 'Platform with Persistent Neon History Ready.', type: 'success' }]);
+  const [logs, setLogs] = useState<Log[]>(loadLogs);
+  const [agentSteps, setAgentSteps] = useState<string[]>([]);
+  const runRef = useRef('');
   const consoleBottomRef = useRef<HTMLDivElement>(null);
   const pollRef = useRef<number | undefined>(undefined);
   const [selectedSlot, setSelectedSlot] = useState(1);
@@ -70,6 +83,25 @@ export default function App() {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || data.reply || `Request failed (${res.status})`);
     return data;
+  };
+
+  useEffect(() => {
+    try { localStorage.setItem('ai_engine_logs', JSON.stringify(logs.slice(-200))); } catch { /* storage full */ }
+  }, [logs]);
+
+  const refreshConsole = async () => {
+    const id = runRef.current || localStorage.getItem('ai_engine_last_run');
+    try {
+      await api('/api/health');
+      setBackendStatus('connected');
+      if (!id) return addLog('REFRESH', 'Backend চালু আছে। কোনো run নেই।', 'success');
+      const s = await api(`/api/agent/status/${id}`);
+      if (s.actions?.length) setAgentActions(s.actions);
+      setAgentSteps(s.steps || []);
+      addLog('REFRESH', `Status: ${s.status} | পদক্ষেপ: ${s.actions?.length || 0}${s.steps?.length ? ` | ${s.steps[s.steps.length - 1]}` : ''}`);
+    } catch (err: any) {
+      addLog('REFRESH', err.message, 'error');
+    }
   };
 
   const fetchHistory = async () => {
@@ -121,7 +153,7 @@ export default function App() {
     e.preventDefault();
     if (!targetUrl.trim()) return alert('অনুগ্রহ করে সাইটের লিংক দিন!');
     const url = targetUrl.trim();
-    setIsAgentRunning(true); setAgentStatus('STARTING'); setAgentActions([]); setHuman(null); setCoverage(null);
+    setIsAgentRunning(true); setAgentStatus('STARTING'); setAgentActions([]); setHuman(null); setCoverage(null); setAgentSteps([]);
     addLog('AGENT_START', `Starting Full Feature Audit for: ${url}`);
 
     try {
@@ -133,6 +165,8 @@ export default function App() {
         addLog('AUTH', 'Login settings attached.');
       }
       const { id } = await api('/api/agent/start', payload);
+      runRef.current = id;
+      localStorage.setItem('ai_engine_last_run', id);
       setAgentStatus('RUNNING');
       addLog('AGENT_RUNNING', `Cloud Agent Active (ID: ${id}). Auditing...`);
 
@@ -150,6 +184,7 @@ export default function App() {
         }
         setAgentStatus(s.status);
         if (s.actions?.length) setAgentActions(s.actions);
+        if (s.steps?.length) setAgentSteps(s.steps);
         setHuman(s.status === 'needs_human' ? s.humanRequest || {} : null);
         if (s.status === 'needs_human' && !asked) {
           asked = true;
@@ -276,14 +311,21 @@ export default function App() {
             </div>
           )}
 
+          {agentSteps.length > 0 && (
+            <div style={{ ...card, borderColor: C.cyan }}>
+              <b style={{ color: C.cyan }}>🔴 রোবট এখন যা করছে</b>
+              <p>{agentSteps[agentSteps.length - 1]}</p>
+            </div>
+          )}
+
           {agentActions.length > 0 && (
             <div style={card}>
               <h4 style={{ margin: '0 0 12px', color: C.cyan }}>⚡ রোবটের পদক্ষেপসমূহ ({agentActions.length} টি):</h4>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 350, overflowY: 'auto' }}>
                 {agentActions.map((act, i) => (
                   <div key={i} style={{ ...box, fontSize: '0.8rem', wordBreak: 'break-all' }}>
-                    <b style={{ color: C.accent }}>Step {i + 1}: {act.action || act.type || act.tool || 'Action'}</b>
-                    <div>{act.description || act.target || act.commands?.map((c: any) => `${c.method} ${c.url || c.selector || ''}`).join(', ') || JSON.stringify(act)}</div>
+                    <b style={{ color: act.status === 'error' ? C.bad : C.accent }}>ধাপ {i + 1}{act.status === 'error' ? ' (ব্যর্থ)' : ''}</b>
+                    <div>{explain(act)}</div>
                   </div>
                 ))}
               </div>
@@ -341,7 +383,10 @@ export default function App() {
         <div style={{ ...card, ...col }}>
           <div style={row}>
             <b style={{ color: C.cyan, display: 'flex', gap: 6 }}><Terminal size={18} /> Real-Time Telemetry Feed</b>
-            <button onClick={() => setLogs([])} style={danger}>Clear</button>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button onClick={refreshConsole} style={ghost}><RefreshCw size={14} /> Refresh</button>
+              <button onClick={() => setLogs([])} style={danger}>Clear</button>
+            </div>
           </div>
           <div style={{ ...box, height: 360, overflowY: 'auto', fontFamily: 'monospace', fontSize: '0.8rem' }}>
             {logs.map(log => (
