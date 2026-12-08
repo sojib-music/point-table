@@ -101,6 +101,14 @@ function readReport(data: any): any {
   return Array.isArray(report?.features) && report.features.length ? report : null;
 }
 
+const TEST_MODE_RULES = `
+
+TEST MODE (the account owner allows creating test data). This overrides the earlier rules only for creating and saving your own test data:
+- First create one tournament named "TEST-ROBOT" (reuse it if it already exists), then add 2 teams, 2 players per team, and points for 1 match, all starting with "TEST-".
+- Then open every view that needs this data and preview the design presets.
+- Edit and save only items starting with "TEST-". Never touch other existing data.
+- Deleting, paying, purchasing, sending, publishing, account settings, and logout remain forbidden.`;
+
 // 1. Health Check
 app.get('/api/health', async (req: Request, res: Response) => {
   try {
@@ -147,7 +155,7 @@ app.post('/api/ai/chat', async (req: Request, res: Response) => {
 // 3. DEEP CLONE & FEATURE-BY-FEATURE EXPLORER AGENT
 app.post('/api/agent/start', async (req: Request, res: Response) => {
   try {
-    const { startUrl, authCredentials, profileName, authDomains } = req.body;
+    const { startUrl, authCredentials, profileName, authDomains, testMode } = req.body;
 
     if (!startUrl) return res.status(400).json({ error: 'Valid URL required.' });
 
@@ -235,7 +243,7 @@ The goal is comprehensive functional research and an independently designed impl
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         startUrl: startUrl,
-        query: cloneAuditTask + AUDIT_RULES,
+        query: cloneAuditTask + AUDIT_RULES + (testMode === true ? TEST_MODE_RULES : ''),
         allowedDomains: allowedDomains,
         maxSteps: 90, // Higher step limit to inspect every single tab & button
         timeout: 900000,
