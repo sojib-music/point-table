@@ -81,7 +81,8 @@ REPORTING AND SAFETY RULES:
 - Use evidence "interacted" only if you actually used it; otherwise "seen_only".
 - Put every page or control you could not check in "unvisited".
 - Never click anything that deletes, pays, purchases, sends, publishes, changes account settings, or logs out. Record it as "seen_only".
-- Never include passwords, codes, or tokens in your report.`;
+- Never include passwords, codes, or tokens in your report.
+- Write every short progress step description in simple Bangla.`;
 
 function readReport(data: any): any {
   let report = data?.data ?? data;
@@ -170,7 +171,7 @@ app.post('/api/agent/start', async (req: Request, res: Response) => {
       authInstructions = `FIRST, IF A LOGIN SCREEN APPEARS: Enter "${authCredentials.email}" into the email/username field and "${authCredentials.password}" into the password field, then click the login button and wait to enter the logged-in dashboard.`;
     }
     if (hasEmail || profileName) {
-      authInstructions += `\n${LOGIN_MARKER}: Confirm you are logged in (account menu, dashboard, or logout control visible) before exploring. Try the password only once. If an OTP, MFA, or CAPTCHA blocks you, request human help. Set loginStatus to "success" only after confirming; otherwise "failed".`;
+      authInstructions += `\n${LOGIN_MARKER}: Confirm you are logged in (account menu, dashboard, or logout control visible) before exploring. If the password is rejected, do not retry it. If a successful session later resets to the login page, log in again (at most 2 more times). After login, move between pages by clicking menus and links rather than opening URLs directly. If an OTP, MFA, or CAPTCHA blocks you, request human help. Set loginStatus to "success" only after confirming; otherwise "failed".`;
     }
 
     // Exhaustive 1-by-1 Feature Audit Query
@@ -235,7 +236,8 @@ The goal is comprehensive functional research and an independently designed impl
         timeout: 900000,
         onHumanNeeded: 'pause',
         profile: profileName || undefined,
-        responseSchema: AUDIT_SCHEMA
+        responseSchema: AUDIT_SCHEMA,
+        replay: true
       })
     });
 
