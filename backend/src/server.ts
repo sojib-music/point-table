@@ -30,7 +30,12 @@ async function runGeminiEngine(apiKey: string, prompt: string) {
 
   for (const model of BLUEPRINT_MODELS) {
     try {
-      const res = await ai.models.generateContent({ model, contents: prompt });
+      // Give up on a slow model after 90 seconds and try the next one
+      let timer: any;
+      const res = await Promise.race([
+        ai.models.generateContent({ model, contents: prompt }),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`${model} timed out`)), 90000); })
+      ]).finally(() => clearTimeout(timer));
       if (res && res.text) return { text: res.text, modelUsed: model };
     } catch (err: any) {
       lastError = err;
@@ -402,10 +407,15 @@ ${JSON.stringify(features, null, 2)}`;
     let masterPrompt = '';
     let engineUsed = 'none';
     if (keyToUse) {
-      const aiRes = await runGeminiEngine(keyToUse, rebuildPrompt + checklist);
-      masterPrompt = aiRes.text;
-      engineUsed = aiRes.modelUsed;
-    } else {
+      try {
+        const aiRes = await runGeminiEngine(keyToUse, rebuildPrompt + checklist);
+        masterPrompt = aiRes.text;
+        engineUsed = aiRes.modelUsed;
+      } catch (aiErr) {
+        console.error('Blueprint AI failed, saving raw report:', aiErr);
+      }
+    }
+    if (!masterPrompt) {
       masterPrompt = `# CLONE BLUEPRINT FOR ${url}\nActions executed: ${actions?.length || 0}\n\nDiscovered Telemetry:\n${JSON.stringify(data, null, 2)}`;
     }
 
