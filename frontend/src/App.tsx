@@ -1,158 +1,182 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  Globe, Terminal, Send, Bot, Play, AlertTriangle, Loader2, Lock, Unlock, Download, Copy, Check, Layers
+import {
+  Terminal, Send, Bot, Play, AlertTriangle, Loader2, Lock, Unlock,
+  Download, Copy, Check, Layers, History, Trash2, Eye, RefreshCw
 } from 'lucide-react';
 
 const BACKEND_URL = 'https://ai-recher.onrender.com';
 
-type ActiveTab = 'agent' | 'master_prompt' | 'console' | 'ai_chat' | 'api_slots';
+type ActiveTab = 'agent' | 'master_prompt' | 'history' | 'console' | 'ai_chat' | 'api_slots';
+interface HistoryItem { id: string; targetUrl: string; masterPrompt: string; actionsCount: number; engineUsed: string; createdAt: string; }
+type Log = { id: string; time: string; stage: string; message: string; type: string };
+
+const C = { bg: '#0b0a1a', card: '#15132b', line: '#2e2a55', accent: '#8b5cf6', text: '#f5f3ff', muted: '#a5a1c9', cyan: '#22d3ee', ok: '#34d399', bad: '#fb7185', warn: '#fbbf24' };
+const card: React.CSSProperties = { background: C.card, border: `1px solid ${C.line}`, borderRadius: 16, padding: 16 };
+const box: React.CSSProperties = { background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10, padding: 12 };
+const field: React.CSSProperties = { ...box, width: '100%', color: C.text, outline: 'none', boxSizing: 'border-box' };
+const btn: React.CSSProperties = { background: 'linear-gradient(135deg,#8b5cf6,#6366f1)', color: '#fff', padding: '10px 14px', borderRadius: 10, border: 'none', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 };
+const ghost: React.CSSProperties = { ...btn, background: C.line };
+const danger: React.CSSProperties = { ...btn, background: '#881337' };
+const row: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', alignItems: 'center' };
+const col: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 12 };
+const small: React.CSSProperties = { fontSize: '0.78rem', color: C.muted };
+const words = (t: string) => (t || '').trim().split(/\s+/).filter(Boolean).length;
+
+const loadSlots = (): Record<number, { provider: string; key: string }> => {
+  try {
+    const saved = localStorage.getItem('ai_engine_api_slots');
+    if (saved) return JSON.parse(saved);
+  } catch { /* ignore broken storage */ }
+  return { 1: { provider: 'Google Gemini', key: '' } };
+};
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('agent');
   const [backendStatus, setBackendStatus] = useState<'checking' | 'connected' | 'error'>('checking');
-
-  // Target & Auto-Login Credentials
   const [targetUrl, setTargetUrl] = useState('');
   const [useAuth, setUseAuth] = useState(false);
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
-
-  // Agent State
+  const [profileName, setProfileName] = useState('');
+  const [authDomains, setAuthDomains] = useState('');
   const [isAgentRunning, setIsAgentRunning] = useState(false);
-  const [agentStatus, setAgentStatus] = useState<string>('IDLE');
-  const [agentActions, setAgentActions] = useState<Array<any>>([]);
-  const [needsHumanAlert, setNeedsHumanAlert] = useState(false);
-
-  // Live Console Logs
-  const [logs, setLogs] = useState<Array<{ id: string; time: string; stage: string; message: string; type: string }>>([
-    { id: '1', time: new Date().toLocaleTimeString(), stage: 'SYSTEM', message: 'Full Site Rebuild & Feature Blueprint Engine Ready.', type: 'success' }
-  ]);
+  const [agentStatus, setAgentStatus] = useState('IDLE');
+  const [agentActions, setAgentActions] = useState<any[]>([]);
+  const [human, setHuman] = useState<any>(null);
+  const [coverage, setCoverage] = useState<any>(null);
+  const [historyList, setHistoryList] = useState<HistoryItem[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [logs, setLogs] = useState<Log[]>([{ id: '1', time: new Date().toLocaleTimeString(), stage: 'SYSTEM', message: 'Platform with Persistent Neon History Ready.', type: 'success' }]);
   const consoleBottomRef = useRef<HTMLDivElement>(null);
-
-  // 30 API Slots
-  const [selectedSlot, setSelectedSlot] = useState<number>(1);
-  const [apiSlots, setApiSlots] = useState<Record<number, { provider: string; key: string }>>(() => {
-    const saved = localStorage.getItem('ai_engine_api_slots');
-    return saved ? JSON.parse(saved) : { 1: { provider: 'Google Gemini', key: '' } };
-  });
+  const pollRef = useRef<number | undefined>(undefined);
+  const [selectedSlot, setSelectedSlot] = useState(1);
+  const [apiSlots, setApiSlots] = useState(loadSlots);
   const [inputKey, setInputKey] = useState('');
-
-  // AI Chat Messages
   const [chatInput, setChatInput] = useState('');
-  const [chatMessages, setChatMessages] = useState<Array<{ sender: 'user' | 'ai'; text: string }>>([
-    { sender: 'ai', text: 'হ্যালো! যেকোনো ওয়েবসাইটের লিংক দিন—প্রতিটি ফিচার ও বাটন ১ বাই ১ স্ক্যান করে হুবহু একই সাইট বানানোর সম্পূর্ণ ব্লু-প্রিন্ট (Master Prompt) তৈরি করে দেব।' }
-  ]);
+  const [chatMessages, setChatMessages] = useState<{ sender: 'user' | 'ai'; text: string }[]>([{ sender: 'ai', text: 'হ্যালো! যেকোনো সাইটের লিংক দিয়ে রিসার্চ করুন—সব ফলাফল স্বয়ংক্রিয়ভাবে History ট্যাবে সেভ থাকবে।' }]);
   const [isAiReplying, setIsAiReplying] = useState(false);
-
-  // Master Prompt State
   const [copied, setCopied] = useState(false);
-  const [promptText, setPromptText] = useState('# MASTER REBUILD BLUEPRINT\n\nEnter any website URL and launch the agent to inspect every page, button, UI/UX, and feature 1-by-1.');
+  const [promptText, setPromptText] = useState('# MASTER REBUILD BLUEPRINT\n\nRun an inspection or select a previous scan from the History tab.');
 
-  useEffect(() => {
-    fetch(`${BACKEND_URL}/api/health`)
-      .then(res => res.json())
-      .then(data => {
-        if (data.database === 'connected') setBackendStatus('connected');
-        else setBackendStatus('error');
-      })
-      .catch(() => setBackendStatus('error'));
-  }, []);
+  const activeKey = () => apiSlots[selectedSlot]?.key || apiSlots[1]?.key || '';
 
-  const addLog = (stage: string, message: string, type: 'info' | 'success' | 'warn' | 'error' = 'info') => {
+  const addLog = (stage: string, message: string, type = 'info') => {
     setLogs(prev => [...prev, { id: Math.random().toString(), time: new Date().toLocaleTimeString(), stage, message, type }]);
     setTimeout(() => consoleBottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
   };
 
-  // LAUNCH DEEP CLONE AGENT
-  const handleLaunchAgent = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!targetUrl.trim()) return alert('অনুগ্রহ করে সাইটের লিংক দিন!');
+  const api = async (path: string, body?: unknown, method = body ? 'POST' : 'GET') => {
+    const res = await fetch(`${BACKEND_URL}${path}`, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || data.reply || `Request failed (${res.status})`);
+    return data;
+  };
 
-    setIsAgentRunning(true);
-    setAgentStatus('STARTING');
-    setAgentActions([]);
-    setNeedsHumanAlert(false);
-
-    addLog('AGENT_START', `Starting 1-by-1 Full Feature Audit for: ${targetUrl}`, 'info');
-
+  const fetchHistory = async () => {
+    setLoadingHistory(true);
     try {
-      const payload: any = { startUrl: targetUrl.trim() };
-      if (useAuth && authEmail && authPassword) {
-        payload.authCredentials = { email: authEmail, password: authPassword };
-        addLog('AUTH', 'Credentials attached. Agent will authenticate and crawl inside.', 'info');
-      }
-
-      const startRes = await fetch(`${BACKEND_URL}/api/agent/start`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const startData = await startRes.json();
-
-      if (startData.error) throw new Error(startData.error);
-
-      const currentRunId = startData.id;
-      setAgentStatus('RUNNING');
-      addLog('AGENT_RUNNING', `Cloud Agent Active (ID: ${currentRunId}). Auditing buttons & pages...`, 'info');
-
-      const pollInterval = setInterval(async () => {
-        try {
-          const statusRes = await fetch(`${BACKEND_URL}/api/agent/status/${currentRunId}`);
-          const statusData = await statusRes.json();
-
-          setAgentStatus(statusData.status);
-
-          if (statusData.actions && statusData.actions.length > 0) {
-            setAgentActions(statusData.actions);
-          }
-
-          if (statusData.status === 'needs_human') {
-            setNeedsHumanAlert(true);
-            addLog('HUMAN_REQUIRED', 'Paused: Website requires manual OTP/Verification.', 'warn');
-          }
-
-          if (statusData.status === 'succeeded') {
-            clearInterval(pollInterval);
-            setIsAgentRunning(false);
-            addLog('AGENT_SUCCEEDED', 'Full 1-by-1 site inspection completed!', 'success');
-
-            addLog('SYNTHESIZING', 'Writing exhaustive Rebuild Master Prompt via Gemini Carbon/Flash...', 'info');
-            const activeKey = apiSlots[1]?.key || '';
-            const synthRes = await fetch(`${BACKEND_URL}/api/agent/synthesize`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                url: targetUrl,
-                actions: statusData.actions || [],
-                data: statusData.data || {},
-                apiKey: activeKey
-              })
-            });
-            const synthData = await synthRes.json();
-            setPromptText(synthData.masterPrompt);
-            setActiveTab('master_prompt'); // Auto-open Master Prompt tab when done
-            alert('সম্পূর্ণ সাইটের প্রতিটি ফিচার স্ক্যান সফল! হুবহু একই সাইট বানানোর মাস্টার প্রম্পট তৈরি হয়ে গেছে।');
-          }
-
-          if (['failed', 'timed_out', 'stopped'].includes(statusData.status)) {
-            clearInterval(pollInterval);
-            setIsAgentRunning(false);
-            addLog('AGENT_STOPPED', `Stopped with status: ${statusData.status}`, 'error');
-          }
-        } catch (pollErr) {
-          console.error('Polling error:', pollErr);
-        }
-      }, 3500);
-
+      const data = await api('/api/history');
+      if (Array.isArray(data)) setHistoryList(data);
     } catch (err: any) {
-      setIsAgentRunning(false);
-      setAgentStatus('ERROR');
-      addLog('AGENT_ERROR', err.message, 'error');
-      alert(`Agent Error: ${err.message}`);
+      addLog('HISTORY', err.message, 'error');
+    } finally {
+      setLoadingHistory(false);
     }
   };
 
-  // AI CHAT
+  useEffect(() => {
+    api('/api/health').then(() => { setBackendStatus('connected'); fetchHistory(); }).catch(() => setBackendStatus('error'));
+    return () => window.clearTimeout(pollRef.current);
+  }, []);
+
+  const handleDeleteHistory = async (id: string) => {
+    if (!confirm('আপনি কি এটি স্থায়ীভাবে ডিলিট করতে চান?')) return;
+    try {
+      await api(`/api/history/${id}`, undefined, 'DELETE');
+      setHistoryList(prev => prev.filter(item => item.id !== id));
+      addLog('HISTORY', 'Deleted record from Neon Database.', 'warn');
+    } catch (err: any) {
+      alert('Delete failed: ' + err.message);
+    }
+  };
+
+  const handleDownloadMd = (content: string, siteUrl: string) => {
+    const url = URL.createObjectURL(new Blob([content], { type: 'text/markdown' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${siteUrl.replace(/https?:\/\//, '').replace(/[^a-z0-9]/gi, '_')}_BLUEPRINT.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const fail = (message: string) => {
+    setIsAgentRunning(false);
+    setAgentStatus('ERROR');
+    setHuman(null);
+    addLog('AGENT_ERROR', message, 'error');
+    alert(`Agent Error: ${message}`);
+  };
+
+  const handleLaunchAgent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!targetUrl.trim()) return alert('অনুগ্রহ করে সাইটের লিংক দিন!');
+    const url = targetUrl.trim();
+    setIsAgentRunning(true); setAgentStatus('STARTING'); setAgentActions([]); setHuman(null); setCoverage(null);
+    addLog('AGENT_START', `Starting Full Feature Audit for: ${url}`);
+
+    try {
+      const payload: any = { startUrl: url };
+      if (useAuth) {
+        if (authEmail || authPassword) payload.authCredentials = { email: authEmail, password: authPassword };
+        if (profileName.trim()) payload.profileName = profileName.trim();
+        payload.authDomains = authDomains.split(',').map(d => d.trim()).filter(Boolean);
+        addLog('AUTH', 'Login settings attached.');
+      }
+      const { id } = await api('/api/agent/start', payload);
+      setAgentStatus('RUNNING');
+      addLog('AGENT_RUNNING', `Cloud Agent Active (ID: ${id}). Auditing...`);
+
+      let errors = 0;
+      let asked = false;
+      const poll = async () => {
+        let s: any;
+        try {
+          s = await api(`/api/agent/status/${id}`);
+          errors = 0;
+        } catch (err: any) {
+          if (++errors >= 5) return fail(err.message);
+          pollRef.current = window.setTimeout(poll, 3500);
+          return;
+        }
+        setAgentStatus(s.status);
+        if (s.actions?.length) setAgentActions(s.actions);
+        setHuman(s.status === 'needs_human' ? s.humanRequest || {} : null);
+        if (s.status === 'needs_human' && !asked) {
+          asked = true;
+          addLog('HUMAN_REQUIRED', 'Paused: Website requires manual login/OTP/Verification.', 'warn');
+        }
+        if (['failed', 'timed_out', 'stopped'].includes(s.status)) return fail(s.error || `Stopped with status: ${s.status}`);
+        if (s.status !== 'succeeded') { pollRef.current = window.setTimeout(poll, 3500); return; }
+
+        addLog('AGENT_SUCCEEDED', 'Inspection completed! Building blueprint...', 'success');
+        try {
+          const out = await api('/api/agent/synthesize', { url, actions: s.actions || [], data: s.data || {}, apiKey: activeKey() });
+          setPromptText(out.masterPrompt);
+          setCoverage(out.coverage);
+          fetchHistory();
+          setActiveTab('master_prompt');
+          alert(out.saved ? 'স্ক্যান সম্পন্ন এবং Neon ডাটাবেজে সেভ হয়েছে!' : 'স্ক্যান সম্পন্ন, কিন্তু History-তে সেভ হয়নি। Blueprint ডাউনলোড করে রাখুন।');
+          setIsAgentRunning(false);
+        } catch (err: any) {
+          fail(err.message);
+        }
+      };
+      pollRef.current = window.setTimeout(poll, 3500);
+    } catch (err: any) {
+      fail(err.message);
+    }
+  };
+
   const handleSendAiMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!chatInput.trim()) return;
@@ -160,16 +184,9 @@ export default function App() {
     setChatMessages(prev => [...prev, { sender: 'user', text: msg }]);
     setChatInput('');
     setIsAiReplying(true);
-
     try {
-      const activeKey = apiSlots[1]?.key || '';
-      const response = await fetch(`${BACKEND_URL}/api/ai/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: msg, apiKey: activeKey })
-      });
-      const data = await response.json();
-      setChatMessages(prev => [...prev, { sender: 'ai', text: data.reply || data.error }]);
+      const data = await api('/api/ai/chat', { message: msg, apiKey: activeKey() });
+      setChatMessages(prev => [...prev, { sender: 'ai', text: data.reply }]);
     } catch (err: any) {
       setChatMessages(prev => [...prev, { sender: 'ai', text: `⚠️ Error: ${err.message}` }]);
     } finally {
@@ -179,235 +196,157 @@ export default function App() {
 
   const handleSaveApiSlot = () => {
     if (!inputKey.trim()) return alert('Please enter an API Key');
-    const updated = { ...apiSlots, [selectedSlot]: { provider: 'Google Gemini', key: inputKey } };
+    const updated = { ...apiSlots, [selectedSlot]: { provider: 'Google Gemini', key: inputKey.trim() } };
     setApiSlots(updated);
     localStorage.setItem('ai_engine_api_slots', JSON.stringify(updated));
     setInputKey('');
     alert(`Slot #${selectedSlot} saved!`);
   };
 
-  return (
-    <div style={{ maxWidth: '920px', margin: '0 auto', padding: '12px' }}>
-      
-      {/* Header */}
-      <header style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: '16px', padding: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <div style={{ width: '40px', height: '40px', background: '#10b981', color: '#020617', fontWeight: 900, borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Layers size={24} />
-          </div>
-          <div>
-            <h1 style={{ fontSize: '1.1rem', margin: 0, color: '#ffffff' }}>AI Site Clone Architect</h1>
-            <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>1-by-1 Feature & Rebuild Blueprint Builder</span>
-          </div>
-        </div>
+  const tabs: [ActiveTab, string][] = [
+    ['agent', '🤖 Full Site Inspector'], ['master_prompt', '📄 Rebuild Blueprint'], ['history', `📜 History (${historyList.length})`],
+    ['console', `📟 Live Console (${logs.length})`], ['ai_chat', '💬 AI Chat'], ['api_slots', '🔑 API Slots']
+  ];
+  const online = backendStatus === 'connected';
 
-        <div style={{ background: '#020617', border: '1px solid #334155', borderRadius: '20px', padding: '6px 14px', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: backendStatus === 'connected' ? '#10b981' : '#f43f5e' }} />
-          <span style={{ color: backendStatus === 'connected' ? '#10b981' : '#f43f5e', fontWeight: 600 }}>
-            {backendStatus === 'connected' ? 'Neon DB: Active' : 'Connecting API...'}
-          </span>
+  return (
+    <div style={{ maxWidth: 920, margin: '0 auto', padding: 12, color: C.text }}>
+      <style>{`body{background:${C.bg}} @keyframes spin{to{transform:rotate(360deg)}} .animate-spin{animation:spin 1s linear infinite} button:disabled{opacity:.6}`}</style>
+
+      <header style={{ ...card, ...row, marginBottom: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ ...btn, width: 40, height: 40, padding: 0 }}><Layers size={24} /></div>
+          <div>
+            <h1 style={{ fontSize: '1.1rem', margin: 0 }}>AI Site Clone Architect</h1>
+            <span style={small}>Persistent Neon History & Blueprint Engine</span>
+          </div>
         </div>
+        <span style={{ ...small, color: online ? C.ok : C.bad, fontWeight: 600 }}>
+          ● {online ? 'Neon DB: Active' : backendStatus === 'checking' ? 'Connecting API...' : 'API Offline'}
+        </span>
       </header>
 
-      {/* Tabs */}
-      <nav style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '12px', marginBottom: '16px' }}>
-        {[
-          { id: 'agent', label: '🤖 Full Site Inspector' },
-          { id: 'master_prompt', label: '📄 Rebuild Blueprint' },
-          { id: 'console', label: `📟 Live Console (${logs.length})` },
-          { id: 'ai_chat', label: '💬 AI Chat' },
-          { id: 'api_slots', label: '🔑 API Slots' },
-        ].map(tab => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id as ActiveTab)}
-            style={{
-              padding: '10px 16px', borderRadius: '12px', fontSize: '0.85rem', fontWeight: 600, whiteSpace: 'nowrap',
-              background: activeTab === tab.id ? '#10b981' : '#1e293b',
-              color: activeTab === tab.id ? '#020617' : '#94a3b8',
-              border: activeTab === tab.id ? 'none' : '1px solid #334155', cursor: 'pointer'
-            }}
-          >
-            {tab.label}
-          </button>
+      <nav style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 12, marginBottom: 16 }}>
+        {tabs.map(([id, label]) => (
+          <button key={id} onClick={() => { setActiveTab(id); if (id === 'history') fetchHistory(); }} style={{ ...(activeTab === id ? btn : ghost), whiteSpace: 'nowrap' }}>{label}</button>
         ))}
       </nav>
 
-      {/* TAB 1: FULL SITE INSPECTOR */}
       {activeTab === 'agent' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          
-          <div style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: '16px', padding: '16px' }}>
-            <h3 style={{ fontSize: '1rem', color: '#10b981', margin: '0 0 6px 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Bot size={20} /> 1-by-1 Feature & Rebuild Inspector
-            </h3>
-            <p style={{ fontSize: '0.8rem', color: '#94a3b8', margin: '0 0 14px 0' }}>
-              সাইটের লিংক দিন। রোবট প্রতিটি পেজ ও বাটন পরীক্ষা করে হুবহু একই ওয়েবসাইট বানানোর সম্পূর্ণ কোড-প্রম্পট তৈরি করবে।
-            </p>
-
-            <form onSubmit={handleLaunchAgent} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <div>
-                <label style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Target Website URL</label>
-                <input
-                  type="url"
-                  required
-                  placeholder="https://example.com"
-                  value={targetUrl}
-                  onChange={e => setTargetUrl(e.target.value)}
-                  style={{ width: '100%', background: '#020617', border: '1px solid #334155', padding: '12px', borderRadius: '8px', color: '#ffffff', marginTop: '4px', outline: 'none' }}
-                />
-              </div>
-
-              {/* Optional Auto-Login for Protected Sites */}
-              <div style={{ background: '#020617', border: '1px solid #334155', borderRadius: '10px', padding: '12px' }}>
-                <div 
-                  onClick={() => setUseAuth(!useAuth)}
-                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}
-                >
-                  <span style={{ fontSize: '0.85rem', color: '#ffffff', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600 }}>
-                    {useAuth ? <Unlock size={18} className="text-emerald-400" /> : <Lock size={18} className="text-amber-400" />}
-                    সাইটের ভেতরে ঢুকতে লগইন প্রয়োজন? (Auto-Login)
-                  </span>
-                  <input type="checkbox" checked={useAuth} onChange={() => {}} style={{ cursor: 'pointer' }} />
-                </div>
-
+        <div style={col}>
+          <div style={card}>
+            <h3 style={{ margin: '0 0 6px', color: C.accent, display: 'flex', gap: 6 }}><Bot size={20} /> 1-by-1 Feature & Rebuild Inspector</h3>
+            <p style={small}>সাইটের লিংক দিন। রোবট পেজ ও বাটন পরীক্ষা করে প্রম্পট তৈরি করবে এবং History-তে সেভ রাখবে।</p>
+            <form onSubmit={handleLaunchAgent} style={col}>
+              <label style={small}>Target Website URL
+                <input type="url" required placeholder="https://example.com" value={targetUrl} onChange={e => setTargetUrl(e.target.value)} style={{ ...field, marginTop: 4 }} />
+              </label>
+              <div style={box}>
+                <label style={{ ...row, cursor: 'pointer', fontWeight: 600, fontSize: '0.85rem' }}>
+                  <span style={{ display: 'flex', gap: 8 }}>{useAuth ? <Unlock size={18} color={C.ok} /> : <Lock size={18} color={C.warn} />} লগইন প্রয়োজন? (Auto-Login)</span>
+                  <input type="checkbox" checked={useAuth} onChange={() => setUseAuth(!useAuth)} />
+                </label>
                 {useAuth && (
-                  <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid #1e293b', paddingTop: '12px' }}>
-                    <input
-                      type="text"
-                      required={useAuth}
-                      placeholder="Login Email / Username"
-                      value={authEmail}
-                      onChange={e => setAuthEmail(e.target.value)}
-                      style={{ width: '100%', background: '#0f172a', border: '1px solid #334155', padding: '10px', borderRadius: '8px', color: '#ffffff', outline: 'none' }}
-                    />
-                    <input
-                      type="password"
-                      required={useAuth}
-                      placeholder="Login Password"
-                      value={authPassword}
-                      onChange={e => setAuthPassword(e.target.value)}
-                      style={{ width: '100%', background: '#0f172a', border: '1px solid #334155', padding: '10px', borderRadius: '8px', color: '#ffffff', outline: 'none' }}
-                    />
+                  <div style={{ ...col, marginTop: 12 }}>
+                    <input placeholder="Login Email / Username" value={authEmail} onChange={e => setAuthEmail(e.target.value)} style={field} />
+                    <input type="password" placeholder="Login Password" value={authPassword} onChange={e => setAuthPassword(e.target.value)} style={field} />
+                    <input placeholder="Saved Profile Name (ঐচ্ছিক)" value={profileName} onChange={e => setProfileName(e.target.value)} style={field} />
+                    <input placeholder="SSO domains, যেমন accounts.google.com (ঐচ্ছিক)" value={authDomains} onChange={e => setAuthDomains(e.target.value)} style={field} />
                   </div>
                 )}
               </div>
-
-              <button 
-                type="submit" 
-                disabled={isAgentRunning}
-                style={{ background: '#10b981', color: '#020617', padding: '14px', borderRadius: '10px', fontWeight: 700, border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
-              >
+              <button type="submit" disabled={isAgentRunning} style={btn}>
                 {isAgentRunning ? <Loader2 className="animate-spin" size={18} /> : <Play size={18} />}
-                {isAgentRunning ? 'রোবট প্রতিটি বাটন ও পেজ পরীক্ষা করছে...' : 'Start Full Site Inspection'}
+                {isAgentRunning ? 'রোবট পরীক্ষা করছে...' : 'Start Full Site Inspection'}
               </button>
             </form>
-
             {agentStatus !== 'IDLE' && (
-              <div style={{ marginTop: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#020617', padding: '10px 14px', borderRadius: '8px', border: '1px solid #334155' }}>
-                <span style={{ fontSize: '0.8rem', color: '#94a3b8' }}>Target: {targetUrl}</span>
-                <span style={{ 
-                  fontSize: '0.75rem', fontWeight: 700, padding: '4px 10px', borderRadius: '12px',
-                  background: agentStatus === 'succeeded' ? '#064e3b' : agentStatus === 'running' ? '#1e3a8a' : '#78350f',
-                  color: agentStatus === 'succeeded' ? '#34d399' : agentStatus === 'running' ? '#60a5fa' : '#fbbf24'
-                }}>
-                  STATUS: {agentStatus.toUpperCase()}
-                </span>
+              <div style={{ ...box, ...row, marginTop: 14 }}>
+                <span style={{ ...small, wordBreak: 'break-all' }}>Target: {targetUrl}</span>
+                <b style={{ fontSize: '0.75rem', color: agentStatus === 'succeeded' ? C.ok : C.cyan }}>STATUS: {agentStatus.toUpperCase()}</b>
               </div>
             )}
           </div>
 
-          {needsHumanAlert && (
-            <div style={{ background: '#451a03', border: '1px solid #d97706', padding: '16px', borderRadius: '12px' }}>
-              <h4 style={{ color: '#fbbf24', margin: '0 0 6px 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <AlertTriangle size={18} /> Verification Needed
-              </h4>
-              <p style={{ fontSize: '0.8rem', color: '#fef3c7', margin: 0 }}>
-                লগইনের জন্য OTP বা ক্যাপচা ভেরিফিকেশন প্রয়োজন।
-              </p>
+          {human && (
+            <div style={{ ...card, borderColor: C.warn }}>
+              <h4 style={{ color: C.warn, margin: '0 0 8px', display: 'flex', gap: 6 }}><AlertTriangle size={18} /> Verification Needed</h4>
+              <p style={small}>লগইন, OTP বা ক্যাপচা শেষ করে খোলা পেজে Done চাপুন।</p>
+              {human.liveURL && <a href={human.liveURL} target="_blank" rel="noreferrer" style={{ color: C.cyan }}>Live Browser খুলুন</a>}
             </div>
           )}
 
-          {/* Live Step List */}
           {agentActions.length > 0 && (
-            <div style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: '16px', padding: '16px' }}>
-              <h4 style={{ margin: '0 0 12px 0', color: '#38bdf8', fontSize: '0.9rem' }}>
-                ⚡ রোবটের পরীক্ষাকৃত পদক্ষেপসমূহ ({agentActions.length} টি সম্পন্ন):
-              </h4>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '350px', overflowY: 'auto' }}>
+            <div style={card}>
+              <h4 style={{ margin: '0 0 12px', color: C.cyan }}>⚡ রোবটের পদক্ষেপসমূহ ({agentActions.length} টি):</h4>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 350, overflowY: 'auto' }}>
                 {agentActions.map((act, i) => (
-                  <div key={i} style={{ background: '#020617', border: '1px solid #334155', padding: '10px 14px', borderRadius: '8px', fontSize: '0.8rem', lineHeight: '1.4' }}>
-                    <div style={{ color: '#10b981', fontWeight: 600 }}>Step {i + 1}: {act.action || act.type || 'Action'}</div>
-                    <div style={{ color: '#e2e8f0', marginTop: '2px' }}>{act.description || act.target || JSON.stringify(act)}</div>
+                  <div key={i} style={{ ...box, fontSize: '0.8rem', wordBreak: 'break-all' }}>
+                    <b style={{ color: C.accent }}>Step {i + 1}: {act.action || act.type || act.tool || 'Action'}</b>
+                    <div>{act.description || act.target || act.commands?.map((c: any) => `${c.method} ${c.url || c.selector || ''}`).join(', ') || JSON.stringify(act)}</div>
                   </div>
                 ))}
               </div>
             </div>
           )}
-
         </div>
       )}
 
-      {/* TAB 2: REBUILD BLUEPRINT (MASTER PROMPT) */}
       {activeTab === 'master_prompt' && (
-        <div style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: '16px', padding: '16px' }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
+        <div style={{ ...card, ...col }}>
+          <div style={row}>
             <div>
-              <h3 style={{ margin: 0, fontSize: '1rem', color: '#ffffff' }}>Full Rebuild Blueprint (Master Prompt)</h3>
-              <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
-                Words: {promptText.trim().split(/\s+/).length} | Characters: {promptText.length}
-              </span>
+              <h3 style={{ margin: 0 }}>Full Rebuild Blueprint</h3>
+              <span style={small}>Words: {words(promptText)} | Characters: {promptText.length}</span>
             </div>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button
-                onClick={() => { navigator.clipboard.writeText(promptText); setCopied(true); setTimeout(() => setCopied(false), 2000); }}
-                style={{ background: '#10b981', color: '#020617', padding: '8px 14px', borderRadius: '8px', border: 'none', fontWeight: 700, fontSize: '0.75rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
-              >
-                {copied ? <Check size={14} /> : <Copy size={14} />}
-                {copied ? 'Copied!' : 'Copy Prompt'}
-              </button>
-              <button
-                onClick={() => {
-                  const blob = new Blob([promptText], { type: 'text/markdown' });
-                  const url = URL.createObjectURL(blob);
-                  const a = document.createElement('a');
-                  a.href = url;
-                  a.download = `REBUILD_BLUEPRINT_${Date.now()}.md`;
-                  a.click();
-                  URL.revokeObjectURL(url);
-                }}
-                style={{ background: '#1e293b', color: '#ffffff', padding: '8px 14px', borderRadius: '8px', border: '1px solid #334155', fontSize: '0.75rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
-              >
-                <Download size={14} /> Download .MD
-              </button>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button onClick={() => { navigator.clipboard.writeText(promptText); setCopied(true); setTimeout(() => setCopied(false), 2000); }} style={btn}>{copied ? <Check size={14} /> : <Copy size={14} />} {copied ? 'Copied!' : 'Copy'}</button>
+              <button onClick={() => handleDownloadMd(promptText, targetUrl || 'website')} style={ghost}><Download size={14} /> Download .MD</button>
             </div>
           </div>
-          <textarea
-            value={promptText}
-            onChange={e => setPromptText(e.target.value)}
-            style={{ width: '100%', height: '440px', background: '#020617', border: '1px solid #334155', borderRadius: '10px', color: '#38bdf8', padding: '14px', fontFamily: 'monospace', fontSize: '0.85rem', outline: 'none', lineHeight: '1.5' }}
-          />
+          {coverage && (
+            <div style={{ ...box, ...small }}>
+              Features: {coverage.total} | AI matched: {coverage.matchedByAI} | Appended: {coverage.appended.length} | Unvisited: {coverage.unvisited.length}
+              {coverage.unvisited.length > 0 && <div style={{ color: C.warn }}>{coverage.unvisited.join(', ')}</div>}
+            </div>
+          )}
+          <textarea value={promptText} onChange={e => setPromptText(e.target.value)} style={{ ...field, height: 440, color: C.cyan, fontFamily: 'monospace' }} />
         </div>
       )}
 
-      {/* TAB 3: LIVE CONSOLE */}
-      {activeTab === 'console' && (
-        <div style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: '16px', padding: '16px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-            <span style={{ fontSize: '0.9rem', color: '#38bdf8', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Terminal size={18} /> Real-Time Telemetry Feed
-            </span>
-            <button 
-              onClick={() => setLogs([])}
-              style={{ background: '#7f1d1d', color: '#fecaca', padding: '6px 12px', borderRadius: '8px', border: 'none', fontSize: '0.75rem', cursor: 'pointer' }}
-            >
-              Clear
-            </button>
+      {activeTab === 'history' && (
+        <div style={{ ...card, ...col }}>
+          <div style={row}>
+            <h3 style={{ margin: 0, display: 'flex', gap: 6, fontSize: '1rem' }}><History size={18} color={C.ok} /> Saved Analyses History (Neon DB)</h3>
+            <button onClick={fetchHistory} style={ghost}><RefreshCw size={14} className={loadingHistory ? 'animate-spin' : ''} /> Refresh</button>
           </div>
-          <div style={{ height: '360px', overflowY: 'auto', background: '#000000', padding: '12px', borderRadius: '10px', fontFamily: 'monospace', fontSize: '0.8rem' }}>
+          {historyList.length === 0 && <div style={{ ...box, ...small, textAlign: 'center' }}>{loadingHistory ? 'হিস্ট্রি লোড হচ্ছে...' : 'এখনো কোনো হিস্ট্রি নেই। একটি ওয়েবসাইট স্ক্যান করুন!'}</div>}
+          {historyList.map(item => (
+            <div key={item.id} style={{ ...box, ...col }}>
+              <div style={{ wordBreak: 'break-all' }}>
+                <b style={{ color: C.cyan }}>{item.targetUrl}</b>
+                <div style={small}>Date: {new Date(item.createdAt).toLocaleString()} | Steps: {item.actionsCount} | Words: {words(item.masterPrompt)}</div>
+              </div>
+              <div style={row}>
+                <button onClick={() => { setPromptText(item.masterPrompt); setTargetUrl(item.targetUrl); setCoverage(null); setActiveTab('master_prompt'); }} style={{ ...btn, flex: 1 }}><Eye size={14} /> View Prompt</button>
+                <button onClick={() => handleDownloadMd(item.masterPrompt, item.targetUrl)} style={{ ...ghost, flex: 1 }}><Download size={14} /> Download .MD</button>
+                <button onClick={() => handleDeleteHistory(item.id)} style={danger} aria-label="Delete"><Trash2 size={14} /></button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {activeTab === 'console' && (
+        <div style={{ ...card, ...col }}>
+          <div style={row}>
+            <b style={{ color: C.cyan, display: 'flex', gap: 6 }}><Terminal size={18} /> Real-Time Telemetry Feed</b>
+            <button onClick={() => setLogs([])} style={danger}>Clear</button>
+          </div>
+          <div style={{ ...box, height: 360, overflowY: 'auto', fontFamily: 'monospace', fontSize: '0.8rem' }}>
             {logs.map(log => (
-              <div key={log.id} style={{ marginBottom: '6px' }}>
-                <span style={{ color: '#64748b' }}>[{log.time}]</span> <span style={{ color: '#10b981' }}>[{log.stage}]</span> <span style={{ color: log.type === 'error' ? '#f43f5e' : log.type === 'success' ? '#34d399' : '#f8fafc' }}>{log.message}</span>
+              <div key={log.id} style={{ marginBottom: 6 }}>
+                <span style={{ color: C.muted }}>[{log.time}]</span> <span style={{ color: C.accent }}>[{log.stage}]</span> <span style={{ color: log.type === 'error' ? C.bad : log.type === 'success' ? C.ok : log.type === 'warn' ? C.warn : C.text }}>{log.message}</span>
               </div>
             ))}
             <div ref={consoleBottomRef} />
@@ -415,33 +354,31 @@ export default function App() {
         </div>
       )}
 
-      {/* TAB 4: AI CHAT */}
       {activeTab === 'ai_chat' && (
-        <div style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: '16px', padding: '16px' }}>
-          <div style={{ height: '360px', overflowY: 'auto', background: '#020617', border: '1px solid #334155', borderRadius: '12px', padding: '14px', marginBottom: '12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div style={{ ...card, ...col }}>
+          <div style={{ ...box, ...col, height: 360, overflowY: 'auto' }}>
             {chatMessages.map((msg, i) => (
-              <div key={i} style={{ alignSelf: msg.sender === 'user' ? 'flex-end' : 'flex-start', background: msg.sender === 'user' ? '#10b981' : '#1e293b', color: msg.sender === 'user' ? '#000000' : '#f8fafc', padding: '10px 14px', borderRadius: '12px', maxWidth: '85%', fontSize: '0.85rem' }}>
-                {msg.text}
-              </div>
+              <div key={i} style={{ alignSelf: msg.sender === 'user' ? 'flex-end' : 'flex-start', background: msg.sender === 'user' ? C.accent : C.line, padding: '10px 14px', borderRadius: 12, maxWidth: '85%', fontSize: '0.85rem', whiteSpace: 'pre-wrap' }}>{msg.text}</div>
             ))}
-            {isAiReplying && <div style={{ color: '#10b981', fontSize: '0.8rem' }}>AI উত্তর লিখছে...</div>}
+            {isAiReplying && <div style={{ color: C.ok, fontSize: '0.8rem' }}>AI উত্তর লিখছে...</div>}
           </div>
-          <form onSubmit={handleSendAiMessage} style={{ display: 'flex', gap: '8px' }}>
-            <input type="text" placeholder="যেকোনো প্রশ্ন লিখুন..." value={chatInput} onChange={e => setChatInput(e.target.value)} style={{ flex: 1, background: '#020617', border: '1px solid #334155', color: '#ffffff', padding: '12px', borderRadius: '10px' }} />
-            <button type="submit" disabled={isAiReplying} style={{ background: '#10b981', color: '#020617', padding: '12px 22px', borderRadius: '10px', fontWeight: 700, border: 'none' }}><Send size={16} /></button>
+          <form onSubmit={handleSendAiMessage} style={{ display: 'flex', gap: 8 }}>
+            <input placeholder="যেকোনো প্রশ্ন লিখুন..." value={chatInput} onChange={e => setChatInput(e.target.value)} style={field} />
+            <button type="submit" disabled={isAiReplying} style={btn}><Send size={16} /></button>
           </form>
         </div>
       )}
 
-      {/* TAB 5: API SLOTS */}
       {activeTab === 'api_slots' && (
-        <div style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: '16px', padding: '16px' }}>
-          <h3 style={{ fontSize: '1rem', color: '#ffffff', margin: '0 0 10px 0' }}>API Slots Configuration</h3>
-          <input type="password" placeholder="Paste Gemini API Key" value={inputKey} onChange={e => setInputKey(e.target.value)} style={{ width: '100%', background: '#020617', border: '1px solid #334155', color: '#ffffff', padding: '10px', borderRadius: '8px', marginBottom: '10px' }} />
-          <button onClick={handleSaveApiSlot} style={{ background: '#10b981', color: '#020617', padding: '10px 20px', borderRadius: '8px', fontWeight: 700, border: 'none' }}>Save Key</button>
+        <div style={{ ...card, ...col }}>
+          <h3 style={{ margin: 0 }}>API Slots Configuration</h3>
+          <select value={selectedSlot} onChange={e => setSelectedSlot(Number(e.target.value))} style={field}>
+            {Array.from({ length: 30 }, (_, i) => i + 1).map(n => <option key={n} value={n}>Slot #{n} {apiSlots[n]?.key ? '✓ saved' : ''}</option>)}
+          </select>
+          <input type="password" placeholder="Paste Gemini API Key" value={inputKey} onChange={e => setInputKey(e.target.value)} style={field} />
+          <button onClick={handleSaveApiSlot} style={btn}>Save Key</button>
         </div>
       )}
-
     </div>
   );
 }
