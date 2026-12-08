@@ -11,7 +11,7 @@ const prisma = new PrismaClient();
 const PORT = process.env.PORT || 5000;
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '5mb' }));
 
 const BROWSERLESS_TOKEN = process.env.BROWSER_WORKER_TOKEN || '2VldA5QnJMzPzfF7bdd9b9e254b30bf1ce774490feb9a7712';
 const BROWSERLESS_HOST = 'https://production-sfo.browserless.io';
@@ -102,6 +102,25 @@ app.get('/api/health', async (req: Request, res: Response) => {
     res.status(200).json({ status: 'ok', database: 'connected' });
   } catch (error: any) {
     res.status(500).json({ status: 'error', database: 'disconnected' });
+  }
+});
+
+// SAVED HISTORY
+app.get('/api/history', async (req: Request, res: Response) => {
+  try {
+    const items = await prisma.scanHistory.findMany({ orderBy: { createdAt: 'desc' } });
+    res.json(items);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/history/:id', async (req: Request, res: Response) => {
+  try {
+    await prisma.scanHistory.delete({ where: { id: String(req.params.id) } });
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
   }
 });
 
@@ -367,9 +386,11 @@ FEATURE CHECKLIST (specify every item and write its ID next to it; label "seen_o
 ${JSON.stringify(features, null, 2)}`;
 
     let masterPrompt = '';
+    let engineUsed = 'none';
     if (keyToUse) {
       const aiRes = await runGeminiEngine(keyToUse, rebuildPrompt + checklist);
       masterPrompt = aiRes.text;
+      engineUsed = aiRes.modelUsed;
     } else {
       masterPrompt = `# CLONE BLUEPRINT FOR ${url}\nActions executed: ${actions?.length || 0}\n\nDiscovered Telemetry:\n${JSON.stringify(data, null, 2)}`;
     }
@@ -386,7 +407,17 @@ ${JSON.stringify(features, null, 2)}`;
       unvisited: report.unvisited || []
     };
 
-    res.json({ masterPrompt, coverage });
+    let saved = true;
+    try {
+      await prisma.scanHistory.create({
+        data: { targetUrl: String(url), masterPrompt, actionsCount: actions?.length || 0, engineUsed }
+      });
+    } catch (dbErr) {
+      saved = false;
+      console.error('History save failed:', dbErr);
+    }
+
+    res.json({ masterPrompt, coverage, saved });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
