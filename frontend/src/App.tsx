@@ -172,6 +172,22 @@ export default function App() {
     }
   };
 
+  const rebuildLast = async () => {
+    const id = localStorage.getItem('ai_engine_last_run');
+    const url = localStorage.getItem('ai_engine_last_url') || targetUrl;
+    if (!id) return alert('আগের কোনো run নেই।');
+    setIsAgentRunning(true); setAgentStatus('succeeded');
+    try {
+      const s = await api(`/api/agent/status/${id}`);
+      if (s.status !== 'succeeded') throw new Error(`Run status: ${s.status}`);
+      const out = await api('/api/agent/synthesize', { url, actions: s.actions || [], data: s.data || {}, apiKey: activeKey() });
+      setPromptText(out.masterPrompt); setCoverage(out.coverage); fetchHistory(); setActiveTab('master_prompt');
+      setIsAgentRunning(false);
+    } catch (err: any) {
+      fail(err.message);
+    }
+  };
+
   const handleLaunchAgent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!targetUrl.trim()) return alert('অনুগ্রহ করে সাইটের লিংক দিন!');
@@ -191,6 +207,7 @@ export default function App() {
       const { id } = await api('/api/agent/start', payload);
       runRef.current = id;
       localStorage.setItem('ai_engine_last_run', id);
+      localStorage.setItem('ai_engine_last_url', url);
       setAgentStatus('RUNNING');
       addLog('AGENT_RUNNING', `Cloud Agent Active (ID: ${id}). Auditing...`);
 
@@ -321,7 +338,8 @@ export default function App() {
                 {isAgentRunning ? 'রোবট পরীক্ষা করছে...' : 'Start Full Site Inspection'}
               </button>
             </form>
-            {isAgentRunning && (
+            {!isAgentRunning && <button type="button" onClick={rebuildLast} style={{ ...ghost, width: '100%', marginTop: 10 }}>শেষ স্ক্যানের Blueprint আবার বানান</button>}
+            {isAgentRunning && agentStatus !== 'succeeded' && (
               <div style={{ ...row, marginTop: 12 }}>
                 <span style={small}>সময়: {Math.floor(seconds / 60)} মিনিট {seconds % 60} সেকেন্ড</span>
                 <button type="button" onClick={handleStop} style={danger}>Stop</button>
