@@ -60,6 +60,15 @@ export default function App() {
   const [logs, setLogs] = useState<Log[]>(loadLogs);
   const [agentSteps, setAgentSteps] = useState<string[]>([]);
   const runRef = useRef('');
+  const [seconds, setSeconds] = useState(0);
+
+  useEffect(() => {
+    if (!isAgentRunning) return;
+    const start = Date.now();
+    setSeconds(0);
+    const timer = window.setInterval(() => setSeconds(Math.floor((Date.now() - start) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, [isAgentRunning]);
   const consoleBottomRef = useRef<HTMLDivElement>(null);
   const pollRef = useRef<number | undefined>(undefined);
   const [selectedSlot, setSelectedSlot] = useState(1);
@@ -149,10 +158,25 @@ export default function App() {
     alert(`Agent Error: ${message}`);
   };
 
+  const handleStop = async () => {
+    const id = runRef.current;
+    if (!id) return;
+    try {
+      await api(`/api/agent/run/${id}`, undefined, 'DELETE');
+      runRef.current = '';
+      window.clearTimeout(pollRef.current);
+      setIsAgentRunning(false); setAgentStatus('stopped'); setHuman(null);
+      addLog('AGENT_STOPPED', 'আপনি run থামিয়েছেন।', 'warn');
+    } catch (err: any) {
+      alert('Stop failed: ' + err.message);
+    }
+  };
+
   const handleLaunchAgent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!targetUrl.trim()) return alert('অনুগ্রহ করে সাইটের লিংক দিন!');
     const url = targetUrl.trim();
+    runRef.current = '';
     setIsAgentRunning(true); setAgentStatus('STARTING'); setAgentActions([]); setHuman(null); setCoverage(null); setAgentSteps([]);
     addLog('AGENT_START', `Starting Full Feature Audit for: ${url}`);
 
@@ -178,10 +202,12 @@ export default function App() {
           s = await api(`/api/agent/status/${id}`);
           errors = 0;
         } catch (err: any) {
+          if (runRef.current !== id) return;
           if (++errors >= 5) return fail(err.message);
           pollRef.current = window.setTimeout(poll, 3500);
           return;
         }
+        if (runRef.current !== id) return;
         setAgentStatus(s.status);
         if (s.actions?.length) setAgentActions(s.actions);
         if (s.steps?.length) setAgentSteps(s.steps);
@@ -295,6 +321,12 @@ export default function App() {
                 {isAgentRunning ? 'রোবট পরীক্ষা করছে...' : 'Start Full Site Inspection'}
               </button>
             </form>
+            {isAgentRunning && (
+              <div style={{ ...row, marginTop: 12 }}>
+                <span style={small}>সময়: {Math.floor(seconds / 60)} মিনিট {seconds % 60} সেকেন্ড</span>
+                <button type="button" onClick={handleStop} style={danger}>Stop</button>
+              </div>
+            )}
             {agentStatus !== 'IDLE' && (
               <div style={{ ...box, ...row, marginTop: 14 }}>
                 <span style={{ ...small, wordBreak: 'break-all' }}>Target: {targetUrl}</span>
