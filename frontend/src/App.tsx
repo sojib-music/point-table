@@ -50,6 +50,7 @@ export default function App() {
   const [authPassword, setAuthPassword] = useState('');
   const [profileName, setProfileName] = useState('');
   const [authDomains, setAuthDomains] = useState('');
+  const [testMode, setTestMode] = useState(false);
   const [isAgentRunning, setIsAgentRunning] = useState(false);
   const [agentStatus, setAgentStatus] = useState('IDLE');
   const [agentActions, setAgentActions] = useState<any[]>([]);
@@ -197,7 +198,7 @@ export default function App() {
     addLog('AGENT_START', `Starting Full Feature Audit for: ${url}`);
 
     try {
-      const payload: any = { startUrl: url };
+      const payload: any = { startUrl: url, testMode };
       if (useAuth) {
         if (authEmail || authPassword) payload.authCredentials = { email: authEmail, password: authPassword };
         if (profileName.trim()) payload.profileName = profileName.trim();
@@ -333,6 +334,10 @@ export default function App() {
                   </div>
                 )}
               </div>
+              <label style={{ ...box, display: 'flex', gap: 8, fontSize: '0.85rem' }}>
+                <input type="checkbox" checked={testMode} onChange={() => setTestMode(!testMode)} />
+                Test Mode: রোবট নিজে TEST- ডাটা বানাবে (শুধু test account-এ)
+              </label>
               <button type="submit" disabled={isAgentRunning} style={btn}>
                 {isAgentRunning ? <Loader2 className="animate-spin" size={18} /> : <Play size={18} />}
                 {isAgentRunning ? 'রোবট পরীক্ষা করছে...' : 'Start Full Site Inspection'}
