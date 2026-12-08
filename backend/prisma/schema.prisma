@@ -316,3 +316,11 @@ model AuditLog {
 
   @@index([userId, createdAt])
 }
+model ScanHistory {
+  id           String   @id @default(cuid())
+  targetUrl    String
+  masterPrompt String
+  actionsCount Int      @default(0)
+  engineUsed   String
+  createdAt    DateTime @default(now())
+}
