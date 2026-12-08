@@ -284,6 +284,18 @@ app.get('/api/agent/status/:runId', async (req: Request, res: Response) => {
   }
 });
 
+// STOP RUN
+app.delete('/api/agent/run/:runId', async (req: Request, res: Response) => {
+  try {
+    const runId = encodeURIComponent(String(req.params.runId));
+    const response = await fetch(`${BROWSERLESS_HOST}/agent/run/${runId}?token=${BROWSERLESS_TOKEN}`, { method: 'DELETE' });
+    if (!response.ok) return res.status(response.status).json({ error: await response.text() });
+    res.json(await response.json());
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // 5. FULL REBUILD / CLONE MASTER PROMPT SYNTHESIZER
 app.post('/api/agent/synthesize', async (req: Request, res: Response) => {
   try {
